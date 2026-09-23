@@ -1,0 +1,204 @@
+/* ============================================
+   UNO Animations - All Keyframes (Premium)
+   ============================================ */
+
+@keyframes card-play-to-center {
+  0% { transform: scale(1) translateY(0); opacity: 1; }
+  40% { transform: scale(1.15) translateY(-80px) rotate(10deg); }
+  70% { transform: scale(1.05) translateY(-120px) rotate(-5deg); }
+  100% { transform: scale(1) translateY(-150px) rotate(var(--target-rot, 5deg)); opacity: 0; }
+}
+
+@keyframes card-draw-from-pile {
+  0% { transform: scale(0.8) translateY(0) rotateY(180deg); opacity: 0; }
+  50% { transform: scale(1.1) translateY(80px) rotateY(90deg); opacity: 1; }
+  100% { transform: scale(1) translateY(160px) rotateY(0deg); opacity: 1; }
+}
+
+@keyframes card-deal {
+  0% { transform: translate(0, -200px) scale(0.5) rotate(-20deg); opacity: 0; }
+  60% { transform: translate(0, 10px) scale(1.05) rotate(3deg); opacity: 1; }
+  100% { transform: translate(0, 0) scale(1) rotate(0deg); opacity: 1; }
+}
+
+@keyframes pulse {
+  0% { transform: scale(1); }
+  50% { transform: scale(1.05); }
+  100% { transform: scale(1); }
+}
+
+@keyframes glow-pulse {
+  0% { box-shadow: 0 0 5px rgba(255, 215, 0, 0.4); }
+  50% { box-shadow: 0 0 20px rgba(255, 215, 0, 0.8), 0 0 40px rgba(255, 215, 0, 0.3); }
+  100% { box-shadow: 0 0 5px rgba(255, 215, 0, 0.4); }
+}
+
+@keyframes shake {
+  0%, 100% { transform: translateX(0); }
+  10%, 30%, 50%, 70%, 90% { transform: translateX(-6px); }
+  20%, 40%, 60%, 80% { transform: translateX(6px); }
+}
+
+@keyframes bounce-in {
+  0% { transform: scale(0); opacity: 0; }
+  50% { transform: scale(1.08); opacity: 1; }
+  70% { transform: scale(0.96); }
+  100% { transform: scale(1); opacity: 1; }
+}
+
+@keyframes slide-up {
+  0% { transform: translateY(100%); opacity: 0; }
+  100% { transform: translateY(0); opacity: 1; }
+}
+
+@keyframes slide-down {
+  0% { transform: translateX(-50%) translateY(-30px); opacity: 0; }
+  100% { transform: translateX(-50%) translateY(0); opacity: 1; }
+}
+
+@keyframes fade-in {
+  0% { opacity: 0; }
+  100% { opacity: 1; }
+}
+
+@keyframes fade-out {
+  0% { opacity: 1; }
+  100% { opacity: 0; }
+}
+
+@keyframes spin {
+  0% { transform: rotate(0deg); }
+  100% { transform: rotate(360deg); }
+}
+
+@keyframes direction-change {
+  0% { transform: rotate(0deg) scale(1); }
+  50% { transform: rotate(180deg) scale(1.3); filter: brightness(1.5); }
+  100% { transform: rotate(360deg) scale(1); }
+}
+
+@keyframes confetti-fall {
+  0% { transform: translateY(-10vh) rotate(0deg) scale(1); opacity: 1; }
+  50% { opacity: 1; }
+  100% { transform: translateY(100vh) rotate(720deg) scale(0.5); opacity: 0; }
+}
+
+@keyframes float {
+  0% { transform: translateY(0px) rotate(0deg); }
+  50% { transform: translateY(-15px) rotate(3deg); }
+  100% { transform: translateY(0px) rotate(0deg); }
+}
+
+@keyframes timer-warning {
+  0%, 100% { opacity: 1; }
+  50% { opacity: 0.4; }
+}
+
+@keyframes card-hover-glow {
+  0% { box-shadow: 0 2px 8px rgba(0,0,0,0.3), 0 0 5px rgba(255, 255, 255, 0.3); }
+  50% { box-shadow: 0 2px 8px rgba(0,0,0,0.3), 0 0 18px rgba(255, 255, 255, 0.6), 0 0 30px var(--glow-blue); }
+  100% { box-shadow: 0 2px 8px rgba(0,0,0,0.3), 0 0 5px rgba(255, 255, 255, 0.3); }
+}
+
+@keyframes skip-flash {
+  0% { transform: scale(0) rotate(-30deg); opacity: 0; }
+  50% { transform: scale(1.2) rotate(0deg); opacity: 1; }
+  100% { transform: scale(1.8) rotate(15deg); opacity: 0; }
+}
+
+@keyframes stack-indicator {
+  0% { transform: scale(1); text-shadow: 0 0 5px var(--uno-red); }
+  50% { transform: scale(1.2); text-shadow: 0 0 20px var(--uno-red), 0 0 30px var(--uno-yellow); }
+  100% { transform: scale(1); text-shadow: 0 0 5px var(--uno-red); }
+}
+
+@keyframes winner-celebration {
+  0% { transform: scale(1); filter: brightness(1); }
+  50% { transform: scale(1.08); filter: brightness(1.2); box-shadow: 0 0 50px var(--glow-gold); }
+  100% { transform: scale(1); filter: brightness(1); }
+}
+
+@keyframes uno-button-pulse {
+  0% { transform: scale(1); box-shadow: 0 6px 0 #880000, 0 0 0 0 rgba(237, 28, 36, 0.7); }
+  70% { transform: scale(1.08); box-shadow: 0 6px 0 #880000, 0 0 0 25px rgba(237, 28, 36, 0); }
+  100% { transform: scale(1); box-shadow: 0 6px 0 #880000, 0 0 0 0 rgba(237, 28, 36, 0); }
+}
+
+@keyframes slam-down {
+  0% { transform: scale(2.5) translateY(-30px); opacity: 0; }
+  60% { transform: scale(0.9) translateY(5px); opacity: 1; }
+  80% { transform: scale(1.05) translateY(-2px); }
+  100% { transform: scale(1) translateY(0); opacity: 1; }
+}
+
+@keyframes shockwave {
+  0% { transform: translate(-50%, -50%) scale(0); opacity: 1; border-width: 4px; }
+  100% { transform: translate(-50%, -50%) scale(4); opacity: 0; border-width: 1px; }
+}
+
+@keyframes reverse-arrows {
+  0% { transform: rotate(0deg) scale(1); }
+  25% { transform: rotate(90deg) scale(1.2); }
+  50% { transform: rotate(180deg) scale(1); }
+  75% { transform: rotate(270deg) scale(1.2); }
+  100% { transform: rotate(360deg) scale(1); }
+}
+
+@keyframes coin-bounce {
+  0% { transform: scale(0) translateY(-20px); opacity: 0; }
+  50% { transform: scale(1.2) translateY(5px); opacity: 1; }
+  70% { transform: scale(0.95) translateY(-3px); }
+  100% { transform: scale(1) translateY(0); opacity: 1; }
+}
+
+@keyframes neon-pulse {
+  0%, 100% { opacity: 0.7; }
+  50% { opacity: 1; }
+}
+
+@keyframes particle-float {
+  0% { transform: translateY(0) translateX(0) scale(1); opacity: 0; }
+  20% { opacity: 0.8; }
+  80% { opacity: 0.8; }
+  100% { transform: translateY(-100px) translateX(50px) scale(0); opacity: 0; }
+}
+
+@keyframes energy-wave {
+  0% { transform: scale(0); opacity: 0.8; border-width: 3px; }
+  100% { transform: scale(3); opacity: 0; border-width: 0px; }
+}
+
+@keyframes chakra-swirl {
+  0% { transform: rotate(0deg) scale(0.5); opacity: 0; }
+  50% { transform: rotate(180deg) scale(1.2); opacity: 0.8; }
+  100% { transform: rotate(360deg) scale(0); opacity: 0; }
+}
+
+@keyframes portal-spin {
+  0% { transform: rotate(0deg) scale(0.8); opacity: 0; filter: hue-rotate(0deg); }
+  50% { transform: rotate(180deg) scale(1.3); opacity: 0.9; filter: hue-rotate(90deg); }
+  100% { transform: rotate(360deg) scale(0); opacity: 0; filter: hue-rotate(180deg); }
+}
+
+@keyframes draw-penalty {
+  0% { transform: scale(0) rotate(-20deg); opacity: 0; }
+  40% { transform: scale(1.4) rotate(5deg); opacity: 1; }
+  70% { transform: scale(0.95) rotate(-2deg); }
+  100% { transform: scale(1) rotate(0deg); opacity: 1; }
+}
+
+@keyframes card-fly-to-pile {
+  0% { opacity: 1; }
+  100% { opacity: 0; transform: translate(var(--fly-x, 0px), var(--fly-y, -200px)) scale(0.7) rotate(var(--fly-rot, 15deg)); }
+}
+
+/* Utility animation classes */
+.animate-bounce-in { animation: bounce-in 0.5s cubic-bezier(0.175, 0.885, 0.32, 1.275) forwards; }
+.animate-fade-in { animation: fade-in 0.3s ease forwards; }
+.animate-fade-out { animation: fade-out 0.3s ease forwards; }
+.animate-slide-up { animation: slide-up 0.4s ease-out forwards; }
+.animate-slide-down { animation: slide-down 0.4s ease-out forwards; }
+.animate-pulse { animation: pulse 2s infinite; }
+.animate-shake { animation: shake 0.5s ease-in-out; }
+.animate-spin { animation: spin 2s linear infinite; }
+.animate-slam { animation: slam-down 0.5s cubic-bezier(0.16, 1, 0.3, 1) forwards; }

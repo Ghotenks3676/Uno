@@ -1,0 +1,410 @@
+/* ============================================
+   UNO Card Design - Modern 3D (Premium)
+   ============================================ */
+
+.card {
+  width: var(--card-width);
+  height: var(--card-height);
+  border-radius: var(--card-radius);
+  position: relative;
+  cursor: pointer;
+  transform-style: preserve-3d;
+  box-shadow:
+    0 2px 4px rgba(0, 0, 0, 0.3),
+    0 6px 12px rgba(0, 0, 0, 0.25),
+    0 12px 24px rgba(0, 0, 0, 0.15),
+    inset 0 1px 0 rgba(255, 255, 255, 0.2);
+  transition: transform 0.3s cubic-bezier(0.175, 0.885, 0.32, 1.275),
+              box-shadow 0.3s ease;
+  border: 2.5px solid rgba(255, 255, 255, 0.85);
+  user-select: none;
+  flex-shrink: 0;
+  overflow: visible;
+}
+
+/* Shine effect on cards */
+.card::after {
+  content: '';
+  position: absolute;
+  top: 0;
+  left: -100%;
+  width: 100%;
+  height: 100%;
+  background: linear-gradient(
+    105deg,
+    transparent 40%,
+    rgba(255, 255, 255, 0.18) 45%,
+    rgba(255, 255, 255, 0.06) 55%,
+    transparent 60%
+  );
+  transition: left 0.5s ease;
+  pointer-events: none;
+  z-index: 5;
+  border-radius: var(--card-radius);
+}
+
+.card:hover::after {
+  left: 100%;
+}
+
+/* Card Colors */
+.card.red { background: linear-gradient(145deg, #f03030, #cc1818); }
+.card.blue { background: linear-gradient(145deg, #1068d8, #0748a0); }
+.card.green { background: linear-gradient(145deg, #42b018, #2d800d); }
+.card.yellow { background: linear-gradient(145deg, #f0d820, #ccb400); }
+.card.wild {
+  background: conic-gradient(
+    from 45deg,
+    var(--uno-red) 0deg 90deg,
+    var(--uno-blue) 90deg 180deg,
+    var(--uno-yellow) 180deg 270deg,
+    var(--uno-green) 270deg 360deg
+  );
+}
+
+/* Central oval */
+.card-center {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 100%;
+  height: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  z-index: 2;
+}
+
+.card-oval {
+  width: 65%;
+  height: 75%;
+  background: rgba(255, 255, 255, 0.93);
+  border-radius: 50% / 40%;
+  transform: rotate(-25deg);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  box-shadow: inset 0 2px 6px rgba(0, 0, 0, 0.12), 0 1px 3px rgba(0, 0, 0, 0.1);
+}
+
+.card-symbol {
+  font-size: clamp(1.2rem, calc(var(--card-width) * 0.45), 2.5rem);
+  font-weight: 900;
+  transform: rotate(25deg);
+  line-height: 1;
+  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.1);
+}
+
+/* Card symbol colors match the card background */
+.card.red .card-symbol { color: #d41920; }
+.card.blue .card-symbol { color: #0850b0; }
+.card.green .card-symbol { color: #318e10; }
+.card.yellow .card-symbol { color: #b8a000; }
+.card.wild .card-symbol {
+  background: linear-gradient(135deg, var(--uno-red), var(--uno-blue), var(--uno-yellow), var(--uno-green));
+  -webkit-background-clip: text;
+  -webkit-text-fill-color: transparent;
+  background-clip: text;
+}
+
+/* Corner values */
+.card-corner {
+  position: absolute;
+  font-size: clamp(0.55rem, calc(var(--card-width) * 0.16), 0.85rem);
+  font-weight: 900;
+  color: white;
+  text-shadow: 1px 1px 2px rgba(0, 0, 0, 0.5);
+  line-height: 1;
+  z-index: 3;
+}
+
+.card-corner.top-left {
+  top: clamp(3px, calc(var(--card-width) * 0.06), 6px);
+  left: clamp(4px, calc(var(--card-width) * 0.08), 7px);
+}
+
+.card-corner.bottom-right {
+  bottom: clamp(3px, calc(var(--card-width) * 0.06), 6px);
+  right: clamp(4px, calc(var(--card-width) * 0.08), 7px);
+  transform: rotate(180deg);
+}
+
+/* Card back */
+.card-back {
+  background: linear-gradient(145deg, #e01820, #b01018) !important;
+  border: 2.5px solid #aa0000;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+  background-image: repeating-linear-gradient(
+    45deg,
+    transparent,
+    transparent 8px,
+    rgba(0, 0, 0, 0.08) 8px,
+    rgba(0, 0, 0, 0.08) 16px
+  ) !important;
+}
+
+.card-back span,
+.card-back .uno-logo-back {
+  background: var(--uno-wild);
+  color: var(--uno-yellow);
+  padding: 0.5rem 0.8rem;
+  border-radius: 50% / 40%;
+  transform: rotate(-25deg);
+  font-weight: 900;
+  font-size: 1.1rem;
+  letter-spacing: 2px;
+  border: 2px solid var(--uno-red);
+  box-shadow: 2px 2px 0 rgba(255, 255, 255, 0.3);
+  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.5);
+}
+
+/* ---- Card States ---- */
+
+/* Playable card glow (GPU accelerated, no repaint lag) */
+.card.playable {
+  cursor: pointer;
+  filter: drop-shadow(0 0 5px rgba(255, 255, 255, 0.45));
+  will-change: transform;
+}
+
+.card.playable:hover {
+  transform: translateY(-24px) scale(1.12) !important;
+  z-index: 100 !important;
+  filter: drop-shadow(0 10px 18px rgba(0, 0, 0, 0.55)) drop-shadow(0 0 10px rgba(255, 255, 255, 0.65));
+}
+
+/* Not playable */
+.card.not-playable {
+  opacity: 0.5;
+  filter: brightness(0.75) saturate(0.7);
+}
+
+.card.not-playable:hover {
+  transform: translateY(-5px) !important;
+  cursor: not-allowed;
+}
+
+/* Selected state */
+.card.selected {
+  transform: translateY(-35px) !important;
+  box-shadow: 0 0 25px var(--glow-gold), 0 15px 35px rgba(0, 0, 0, 0.5);
+}
+
+/* ---- Opponent Cards ---- */
+.opponent-cards .card {
+  width: calc(var(--card-width) * 0.5);
+  height: calc(var(--card-height) * 0.5);
+  margin-left: -15px;
+  cursor: default;
+}
+
+.opponent-cards .card:first-child {
+  margin-left: 0;
+}
+
+/* Small cards */
+.card.small {
+  width: calc(var(--card-width) * 0.6);
+  height: calc(var(--card-height) * 0.6);
+}
+
+.card.small .card-symbol {
+  font-size: 1.5rem;
+}
+
+.card.small .card-corner {
+  font-size: 0.6rem;
+}
+
+/* ---- Opponent Mini Cards ---- */
+.card-mini {
+  width: 22px;
+  height: 32px;
+  border-radius: 4px;
+  margin-left: -8px;
+}
+
+.card-mini:first-child {
+  margin-left: 0;
+}
+
+.card-back-mini {
+  background: linear-gradient(145deg, var(--uno-red), #b01018);
+  border: 1px solid rgba(255, 255, 255, 0.4);
+  box-shadow: 1px 1px 4px rgba(0, 0, 0, 0.3);
+}
+
+/* ---- Theme Card Styles ---- */
+.card.theme-onepiece {
+  box-shadow:
+    0 2px 4px rgba(0, 0, 0, 0.3),
+    0 6px 12px rgba(0, 0, 0, 0.25),
+    inset 0 0 15px rgba(255, 68, 68, 0.15),
+    0 0 20px rgba(255, 68, 68, 0.2);
+}
+
+.card.theme-naruto {
+  box-shadow:
+    0 2px 4px rgba(0, 0, 0, 0.3),
+    0 6px 12px rgba(0, 0, 0, 0.25),
+    inset 0 0 15px rgba(255, 107, 0, 0.15),
+    0 0 20px rgba(255, 107, 0, 0.2);
+}
+
+.card.theme-rickandmorty {
+  box-shadow:
+    0 2px 4px rgba(0, 0, 0, 0.3),
+    0 6px 12px rgba(0, 0, 0, 0.25),
+    inset 0 0 15px rgba(0, 255, 136, 0.15),
+    0 0 20px rgba(0, 255, 136, 0.2);
+}
+
+/* Played card in center stack */
+.card.stacked {
+  position: absolute;
+  top: 0;
+  left: 0;
+  pointer-events: none;
+  transition: none;
+}
+
+.card.stacked::after {
+  display: none;
+}
+
+/* =========================================================
+   One Piece Theme Styling (Faces, Backs, Mini-cards)
+   ========================================================= */
+
+.card-oval.op-character-frame {
+  width: 72%;
+  height: 78%;
+  border-radius: 12px;
+  transform: none !important;
+  overflow: hidden;
+  position: relative;
+  border: 2px solid rgba(255, 215, 0, 0.85);
+  box-shadow: 0 4px 10px rgba(0, 0, 0, 0.4), inset 0 0 8px rgba(0, 0, 0, 0.6);
+  background: #101018;
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-end;
+}
+
+.op-character-wrapper {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+
+.op-character-img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: top center;
+  display: block;
+}
+
+.op-character-overlay {
+  position: absolute;
+  bottom: 0;
+  left: 0;
+  right: 0;
+  height: 48%;
+  background: linear-gradient(to top, rgba(0, 0, 0, 0.9) 0%, rgba(0, 0, 0, 0.3) 60%, transparent 100%);
+  pointer-events: none;
+}
+
+.op-character-tag {
+  position: relative;
+  z-index: 3;
+  width: 100%;
+  text-align: center;
+  font-size: 0.62rem;
+  font-weight: 900;
+  color: #FFD700;
+  text-shadow: 0 1px 3px #000, 0 0 5px rgba(0, 0, 0, 0.9);
+  padding: 1px 2px 3px 2px;
+  letter-spacing: 0.3px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  text-transform: uppercase;
+}
+
+/* Small card variation */
+.card.small .card-oval.op-character-frame {
+  width: 76%;
+  height: 80%;
+  border-radius: 8px;
+}
+.card.small .op-character-tag {
+  font-size: 0.48rem;
+  padding-bottom: 1px;
+}
+
+/* One Piece Custom Card Back */
+.card-back.card-back-op {
+  background: radial-gradient(circle at center, #8B0000 0%, #3B0000 70%, #1A0000 100%) !important;
+  border: 2.5px solid #FFD700 !important;
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.6), inset 0 0 15px rgba(255, 215, 0, 0.25) !important;
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0;
+  overflow: hidden;
+}
+
+.card-back-op-inner {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  height: 100%;
+  padding: 6px;
+  background-image: repeating-linear-gradient(
+    45deg,
+    transparent,
+    transparent 8px,
+    rgba(255, 215, 0, 0.05) 8px,
+    rgba(255, 215, 0, 0.05) 16px
+  );
+}
+
+.card-back-op-logo {
+  max-width: 82%;
+  max-height: 55%;
+  object-fit: contain;
+  filter: drop-shadow(0 2px 6px rgba(0, 0, 0, 0.9));
+}
+
+.card-back-op-text {
+  font-size: 0.62rem;
+  font-weight: 900;
+  letter-spacing: 1px;
+  color: #FFD700;
+  text-shadow: 0 1px 3px rgba(0, 0, 0, 0.9);
+  margin-top: 3px;
+}
+
+/* Opponent mini-cards with themes */
+.card-mini.theme-onepiece {
+  background: radial-gradient(circle, #8B0000, #3B0000) !important;
+  border: 1px solid #FFD700 !important;
+  position: relative;
+}
+
+.card-mini.theme-onepiece::after {
+  content: '☠️';
+  font-size: 0.62rem;
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+}

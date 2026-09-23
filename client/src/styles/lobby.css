@@ -1,0 +1,778 @@
+/* ============================================
+   UNO Discord Activity - Lobby & Menu (Authentic UI)
+   ============================================ */
+
+.uno-menu-screen {
+  width: 100vw;
+  height: 100vh;
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: radial-gradient(ellipse at 50% 45%, #247545 0%, #154D2B 55%, #0B301A 100%);
+  overflow: hidden;
+  font-family: var(--font-main);
+  user-select: none;
+}
+
+/* Four Corner Card Silhouettes on Felt (Matching screenshots) */
+.felt-corner-card {
+  position: absolute;
+  width: 150px;
+  height: 220px;
+  border-radius: 20px;
+  background: rgba(255, 255, 255, 0.05);
+  border: 4px solid rgba(255, 255, 255, 0.08);
+  pointer-events: none;
+  z-index: 1;
+}
+
+.felt-corner-card::after {
+  content: '';
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+  width: 75%;
+  height: 65%;
+  border-radius: 50%;
+  background: rgba(255, 255, 255, 0.04);
+}
+
+.felt-corner-card.top-left {
+  top: -40px;
+  left: -40px;
+  transform: rotate(-25deg);
+}
+
+.felt-corner-card.top-right {
+  top: -40px;
+  right: -40px;
+  transform: rotate(25deg);
+}
+
+.felt-corner-card.bottom-left {
+  bottom: -40px;
+  left: -40px;
+  transform: rotate(20deg);
+}
+
+.felt-corner-card.bottom-right {
+  bottom: -40px;
+  right: -40px;
+  transform: rotate(-20deg);
+}
+
+/* Top bar with shop and coins */
+.menu-top-bar {
+  position: absolute;
+  top: 15px;
+  right: 15px;
+  z-index: 20;
+}
+
+.menu-shop-btn {
+  background: rgba(253, 245, 230, 0.9);
+  border: 2px solid #EBD9BE;
+  border-radius: 16px;
+  padding: 0.4rem 0.9rem;
+  display: flex;
+  align-items: center;
+  gap: 0.45rem;
+  cursor: pointer;
+  box-shadow: 0 4px 10px rgba(0, 0, 0, 0.2);
+  transition: transform 0.15s ease;
+  font-family: var(--font-main);
+}
+
+.menu-shop-btn:hover {
+  transform: scale(1.04);
+}
+
+.menu-shop-btn .coin-count {
+  font-weight: 900;
+  color: #B47C00;
+  font-size: 0.95rem;
+}
+
+.menu-shop-btn .shop-tag {
+  font-weight: 800;
+  color: #5C4328;
+  font-size: 0.8rem;
+  text-transform: uppercase;
+}
+
+/* =========================================================
+   Central Modal Card (Ivory Container)
+   ========================================================= */
+
+.uno-modal-card {
+  position: relative;
+  z-index: 10;
+  width: 90%;
+  max-width: 440px;
+  background: #FDF5E6;
+  border: 2px solid #EBD9BE;
+  border-radius: 28px;
+  box-shadow: 0 16px 45px rgba(0, 0, 0, 0.45), inset 0 2px 0 rgba(255, 255, 255, 0.9);
+  padding: 2.2rem 1.8rem 1.8rem 1.8rem;
+  display: flex;
+  flex-direction: column;
+  gap: 1.15rem;
+  animation: bounce-in 0.35s cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.uno-modal-card.lobby-modal {
+  max-width: 460px;
+  gap: 1rem;
+}
+
+/* Red "UNO" pill badge on top */
+.uno-pill-badge {
+  position: absolute;
+  top: -22px;
+  left: 50%;
+  transform: translateX(-50%);
+  background: #D92525;
+  border: 3.5px solid #FFFFFF;
+  border-radius: 18px;
+  color: #FFFFFF;
+  font-weight: 900;
+  font-size: 1.25rem;
+  letter-spacing: 2px;
+  padding: 0.35rem 1.8rem;
+  box-shadow: 0 4px 0 #8E1515, 0 6px 14px rgba(0, 0, 0, 0.35);
+  line-height: 1;
+  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.4);
+}
+
+/* User profile strip in MainMenu */
+.menu-user-strip {
+  background: #F3E7CF;
+  border: 1.5px solid #E6D5B8;
+  border-radius: 16px;
+  padding: 0.55rem 0.85rem;
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  cursor: pointer;
+  transition: background 0.2s;
+}
+
+.menu-user-strip:hover {
+  background: #EBDCBD;
+}
+
+.menu-user-avatar {
+  width: 38px;
+  height: 38px;
+  border-radius: 50%;
+  border: 2px solid #FFFFFF;
+  object-fit: cover;
+  flex-shrink: 0;
+}
+
+.menu-user-avatar.placeholder {
+  background: #3B95F5;
+  color: white;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-weight: 800;
+  font-size: 1.1rem;
+}
+
+.menu-user-details {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.menu-user-name {
+  font-weight: 800;
+  font-size: 0.95rem;
+  color: #3D2D1D;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.menu-user-deck {
+  font-size: 0.72rem;
+  font-weight: 700;
+  color: #A07828;
+}
+
+.menu-user-edit-icon {
+  font-size: 0.85rem;
+  opacity: 0.6;
+}
+
+/* =========================================================
+   3D Buttons (Matching screenshots)
+   ========================================================= */
+
+/* Green Button (Create game / Start game / Waiting) */
+.btn-uno-green {
+  background: #63C736;
+  border: 2.5px solid #FFFFFF;
+  border-radius: 20px;
+  box-shadow: 0 4px 0 #3C8A1E, 0 6px 14px rgba(0, 0, 0, 0.25);
+  color: #FFFFFF;
+  font-weight: 800;
+  font-size: 1.15rem;
+  padding: 0.85rem 1.5rem;
+  cursor: pointer;
+  text-align: center;
+  transition: transform 0.1s, box-shadow 0.1s;
+  font-family: var(--font-main);
+  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.35);
+  width: 100%;
+}
+
+.btn-uno-green:hover {
+  transform: translateY(-2px);
+  box-shadow: 0 6px 0 #3C8A1E, 0 8px 18px rgba(0, 0, 0, 0.3);
+}
+
+.btn-uno-green:active {
+  transform: translateY(3px);
+  box-shadow: 0 1px 0 #3C8A1E, 0 2px 6px rgba(0, 0, 0, 0.3);
+}
+
+.btn-uno-green.is-waiting {
+  background: #75CD4D;
+  opacity: 0.9;
+  cursor: pointer;
+}
+
+.btn-uno-green.is-ready-state {
+  background: #22C55E;
+}
+
+.btn-pulse {
+  animation: pulse 1.5s infinite;
+}
+
+/* Red Button (Leave) */
+.btn-uno-red {
+  background: #E84545;
+  border: 2.5px solid #FFFFFF;
+  border-radius: 20px;
+  box-shadow: 0 4px 0 #A11E1E, 0 6px 14px rgba(0, 0, 0, 0.25);
+  color: #FFFFFF;
+  font-weight: 800;
+  font-size: 1.15rem;
+  padding: 0.85rem 1.5rem;
+  cursor: pointer;
+  text-align: center;
+  transition: transform 0.1s, box-shadow 0.1s;
+  font-family: var(--font-main);
+  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.35);
+  width: 100%;
+}
+
+.btn-uno-red:hover {
+  transform: translateY(-2px);
+  box-shadow: 0 6px 0 #A11E1E, 0 8px 18px rgba(0, 0, 0, 0.3);
+}
+
+.btn-uno-red:active {
+  transform: translateY(3px);
+  box-shadow: 0 1px 0 #A11E1E, 0 2px 6px rgba(0, 0, 0, 0.3);
+}
+
+/* Blue Button (Join) */
+.btn-uno-blue {
+  background: #3B95F5;
+  border: 2.5px solid #FFFFFF;
+  border-radius: 18px;
+  box-shadow: 0 4px 0 #185EAA, 0 4px 10px rgba(0, 0, 0, 0.2);
+  color: #FFFFFF;
+  font-weight: 800;
+  font-size: 1.05rem;
+  padding: 0.65rem 1.5rem;
+  cursor: pointer;
+  transition: transform 0.1s, box-shadow 0.1s;
+  font-family: var(--font-main);
+  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.3);
+  flex-shrink: 0;
+}
+
+.btn-uno-blue:hover {
+  transform: translateY(-2px);
+  box-shadow: 0 6px 0 #185EAA, 0 6px 14px rgba(0, 0, 0, 0.25);
+}
+
+.btn-uno-blue:active {
+  transform: translateY(3px);
+  box-shadow: 0 1px 0 #185EAA, 0 2px 6px rgba(0, 0, 0, 0.25);
+}
+
+/* Divider "ou" (or) */
+.uno-modal-divider {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  margin: 0.1rem 0;
+}
+
+.uno-modal-divider .divider-line {
+  flex: 1;
+  height: 1.5px;
+  background: #E8D8BE;
+}
+
+.uno-modal-divider .divider-text {
+  font-size: 0.85rem;
+  font-weight: 700;
+  color: #9E8B75;
+}
+
+/* Code input row */
+.uno-code-join-row {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+}
+
+.uno-code-input {
+  flex: 1;
+  background: #FFFFFF;
+  border: 2px solid #E6D7BD;
+  border-radius: 18px;
+  color: #C89958;
+  font-weight: 900;
+  font-size: 1.3rem;
+  letter-spacing: 6px;
+  text-align: center;
+  padding: 0.6rem 0.8rem;
+  font-family: var(--font-main);
+  outline: none;
+  transition: border-color 0.2s, box-shadow 0.2s;
+}
+
+.uno-code-input::placeholder {
+  color: #D6BC96;
+  opacity: 0.85;
+}
+
+.uno-code-input:focus {
+  border-color: #3B95F5;
+  box-shadow: 0 0 10px rgba(59, 149, 245, 0.3);
+}
+
+/* =========================================================
+   Lobby Screen Specifics (Image 1)
+   ========================================================= */
+
+/* Game Code Section */
+.lobby-code-section {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  gap: 0.2rem;
+  margin-top: 0.2rem;
+}
+
+.lobby-code-label {
+  font-size: 0.72rem;
+  font-weight: 800;
+  letter-spacing: 1.5px;
+  color: #A89178;
+}
+
+.lobby-code-value {
+  font-size: 2.2rem;
+  font-weight: 900;
+  letter-spacing: 8px;
+  color: #D92B2B;
+  cursor: pointer;
+  transition: transform 0.15s;
+}
+
+.lobby-code-value:hover {
+  transform: scale(1.05);
+}
+
+.lobby-code-sub {
+  font-size: 0.75rem;
+  font-weight: 600;
+  color: #8C7760;
+}
+
+/* Players List */
+.lobby-players-list {
+  display: flex;
+  flex-direction: column;
+  gap: 0.55rem;
+  max-height: 200px;
+  overflow-y: auto;
+  padding-right: 2px;
+}
+
+.lobby-player-card {
+  background: #F3E7CF;
+  border: 1.5px solid #E6D5B8;
+  border-radius: 18px;
+  padding: 0.55rem 0.85rem;
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  transition: all 0.2s;
+}
+
+.lobby-player-card.is-me {
+  border-color: #D8C3A0;
+}
+
+.lobby-player-avatar {
+  width: 38px;
+  height: 38px;
+  border-radius: 50%;
+  border: 2px solid #FFFFFF;
+  object-fit: cover;
+  flex-shrink: 0;
+}
+
+.lobby-player-avatar.placeholder {
+  background: #E84545;
+  color: white;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-weight: 800;
+  font-size: 1.1rem;
+}
+
+.lobby-player-name-wrap {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+  min-width: 0;
+  flex-wrap: wrap;
+}
+
+.lobby-player-name {
+  font-weight: 800;
+  font-size: 0.95rem;
+  color: #3D2D1D;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.you-text {
+  color: #3B82F6;
+  font-size: 0.75rem;
+  font-weight: 700;
+}
+
+.lobby-theme-badge {
+  font-size: 0.65rem;
+  font-weight: 800;
+  padding: 1px 6px;
+  border-radius: 6px;
+  background: rgba(0, 0, 0, 0.08);
+  color: #555;
+}
+
+.lobby-theme-badge.onepiece {
+  background: #FDE68A;
+  color: #92400E;
+  border: 1px solid #F59E0B;
+}
+
+.bot-badge {
+  font-size: 0.65rem;
+  font-weight: 700;
+  color: #64748B;
+  background: rgba(0, 0, 0, 0.05);
+  padding: 1px 5px;
+  border-radius: 6px;
+}
+
+.lobby-player-actions {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+}
+
+/* Status Badges */
+.lobby-role-badge {
+  font-size: 0.65rem;
+  font-weight: 900;
+  letter-spacing: 0.5px;
+  padding: 2px 7px;
+  border-radius: 8px;
+}
+
+.lobby-role-badge.host {
+  background: #FEE8A2;
+  color: #B27C00;
+  border: 1px solid #ECD175;
+}
+
+.lobby-role-badge.ready {
+  background: #D1FAE5;
+  color: #047857;
+  border: 1px solid #A7F3D0;
+}
+
+.lobby-role-badge.waiting {
+  background: #E2E8F0;
+  color: #64748B;
+  border: 1px solid #CBD5E1;
+}
+
+.btn-remove-bot-clean {
+  background: transparent;
+  border: none;
+  color: #EF4444;
+  font-weight: 900;
+  font-size: 0.85rem;
+  cursor: pointer;
+  padding: 2px 6px;
+}
+
+.btn-remove-bot-clean:hover {
+  transform: scale(1.2);
+}
+
+/* Deck switcher pills in Lobby */
+.lobby-deck-bar {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  font-size: 0.75rem;
+  font-weight: 800;
+  color: #8C7760;
+  flex-wrap: wrap;
+}
+
+.deck-bar-pills {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+  flex-wrap: wrap;
+}
+
+.deck-toggle-pill {
+  background: #EFE4CC;
+  border: 1.5px solid #D8C7A8;
+  color: #5C462C;
+  font-weight: 700;
+  font-size: 0.72rem;
+  padding: 2px 8px;
+  border-radius: 10px;
+  cursor: pointer;
+  transition: all 0.15s;
+}
+
+.deck-toggle-pill:hover {
+  background: #E6D7BA;
+}
+
+.deck-toggle-pill.active {
+  background: #FDE68A;
+  border-color: #F59E0B;
+  color: #92400E;
+  box-shadow: 0 0 8px rgba(245, 158, 11, 0.4);
+}
+
+/* Bot add row */
+.lobby-bot-row {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.6rem;
+}
+
+.lobby-bot-select {
+  background: #FFFFFF;
+  border: 1.5px solid #E6D7BD;
+  border-radius: 12px;
+  color: #5C462C;
+  font-size: 0.78rem;
+  font-weight: 700;
+  padding: 0.3rem 0.6rem;
+  cursor: pointer;
+  outline: none;
+}
+
+.btn-add-bot-clean {
+  background: #EBE0C7;
+  border: 1.5px solid #D8C7A8;
+  border-radius: 12px;
+  color: #5C462C;
+  font-size: 0.78rem;
+  font-weight: 800;
+  padding: 0.3rem 0.75rem;
+  cursor: pointer;
+  transition: background 0.15s;
+}
+
+.btn-add-bot-clean:hover {
+  background: #DFD2B6;
+}
+
+/* =========================================================
+   Custom Modal (Smooth Ivory 3D Dialogs replacing alert/prompt)
+   ========================================================= */
+
+.custom-modal-backdrop {
+  position: fixed;
+  top: 0;
+  left: 0;
+  width: 100vw;
+  height: 100vh;
+  background: rgba(0, 0, 0, 0.65);
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
+  z-index: 9999;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  animation: modal-fade-in 0.22s ease-out;
+}
+
+.custom-modal-backdrop.custom-modal-closing {
+  animation: modal-fade-out 0.2s forwards;
+}
+
+.custom-modal-card {
+  position: relative;
+  width: 90%;
+  max-width: 420px;
+  background: #FDF5E6;
+  border: 2.5px solid #EBD9BE;
+  border-radius: 28px;
+  box-shadow: 0 20px 50px rgba(0, 0, 0, 0.5), inset 0 2px 0 rgba(255, 255, 255, 0.9);
+  padding: 2.4rem 1.8rem 1.8rem 1.8rem;
+  display: flex;
+  flex-direction: column;
+  gap: 1.1rem;
+  text-align: center;
+  animation: bounce-in 0.3s cubic-bezier(0.16, 1, 0.3, 1);
+  color: #3D2D1D;
+  font-family: var(--font-main);
+  user-select: none;
+}
+
+.custom-modal-icon {
+  font-size: 2.4rem;
+  margin-top: 0.2rem;
+  animation: pop-badge 0.3s ease;
+}
+
+.custom-modal-title {
+  font-size: 1.35rem;
+  font-weight: 900;
+  color: #3D2D1D;
+  margin: 0;
+  letter-spacing: 0.3px;
+}
+
+.custom-modal-subtitle {
+  font-size: 0.95rem;
+  font-weight: 600;
+  color: #7A6249;
+  line-height: 1.45;
+  margin: 0;
+}
+
+.custom-modal-input {
+  background: #FFFFFF;
+  border: 2.5px solid #EBD9BE;
+  border-radius: 18px;
+  padding: 0.8rem 1.2rem;
+  font-size: 1.15rem;
+  font-weight: 800;
+  color: #3D2D1D;
+  text-align: center;
+  outline: none;
+  font-family: var(--font-main);
+  box-shadow: inset 0 2px 4px rgba(0, 0, 0, 0.08);
+  transition: border-color 0.2s, box-shadow 0.2s;
+}
+
+.custom-modal-input:focus {
+  border-color: #3B82F6;
+  box-shadow: 0 0 0 3px rgba(59, 130, 246, 0.25);
+}
+
+.custom-modal-actions {
+  display: flex;
+  gap: 0.75rem;
+  justify-content: center;
+  margin-top: 0.4rem;
+}
+
+.custom-modal-actions button {
+  flex: 1;
+  padding: 0.75rem 1.2rem;
+  font-size: 1.05rem;
+}
+
+.custom-modal-actions.single button {
+  max-width: 200px;
+}
+
+@keyframes modal-fade-in {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+
+@keyframes modal-fade-out {
+  from { opacity: 1; }
+  to { opacity: 0; }
+}
+
+/* Responsive Lobby and Menu Modals */
+@media (max-width: 600px), (max-height: 620px) {
+  .uno-modal-card {
+    width: 94%;
+    max-width: 380px;
+    padding: 1.6rem 1.1rem 1.2rem 1.1rem;
+    gap: 0.8rem;
+    border-radius: 22px;
+  }
+  .uno-pill-badge {
+    top: -18px;
+    font-size: 1.05rem;
+    padding: 0.25rem 1.3rem;
+  }
+  .lobby-players-list {
+    max-height: 200px;
+    gap: 0.4rem;
+  }
+  .lobby-player-card {
+    padding: 0.4rem 0.65rem;
+  }
+  .lobby-player-avatar {
+    width: 34px;
+    height: 34px;
+  }
+  .lobby-player-name {
+    font-size: 0.85rem;
+  }
+  .btn-uno-green, .btn-uno-blue, .btn-uno-red {
+    padding: 0.65rem 1rem;
+    font-size: 0.95rem;
+  }
+  .menu-user-strip {
+    padding: 0.4rem 0.65rem;
+  }
+  .menu-user-avatar {
+    width: 32px;
+    height: 32px;
+  }
+  .menu-user-name {
+    font-size: 0.85rem;
+  }
+}
+
+
