@@ -623,26 +623,28 @@
 /* Duplicate stack tag on card */
 .duplicate-tag {
   position: absolute;
-  top: 4px;
-  right: 5px;
-  background: rgba(10, 10, 25, 0.85);
-  border: 1.5px solid var(--glow-gold);
-  color: var(--glow-gold);
-  font-size: 0.65rem;
+  top: -8px;
+  right: -6px;
+  background: #FFC72C;
+  border: 2px solid #FFFFFF;
+  color: #120900;
+  font-size: 0.72rem;
   font-weight: 900;
-  padding: 1px 6px;
-  border-radius: 9px;
+  padding: 3px 8px;
+  border-radius: 12px;
   cursor: pointer;
-  z-index: 20;
-  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.5);
-  transition: transform 0.15s, background 0.15s, color 0.15s;
+  z-index: 30;
+  box-shadow: 0 3px 10px rgba(0, 0, 0, 0.5), 0 0 10px rgba(255, 199, 44, 0.6);
+  transition: transform 0.15s, background 0.15s, box-shadow 0.15s;
   pointer-events: auto;
+  user-select: none;
+  white-space: nowrap;
 }
 
-.duplicate-tag:hover {
+.duplicate-tag:hover, .duplicate-tag:active {
   transform: scale(1.18);
-  background: var(--glow-gold);
-  color: #120900;
+  background: #FFE066;
+  box-shadow: 0 4px 14px rgba(255, 199, 44, 0.9);
 }
 
 /* Opponents Area */
@@ -2046,7 +2048,7 @@
 
   /* Hand - NEVER clip vertically; allow dynamic card layout */
   .hand {
-    min-height: calc(var(--card-height) + 20px);
+    min-height: calc(var(--card-height) + 26px);
     width: 100%;
     max-width: 100vw;
     padding: 0 6px;
@@ -2070,8 +2072,8 @@
     pointer-events: auto;
   }
   .uno-btn {
-    width: 58px;
-    height: 58px;
+    width: 60px;
+    height: 60px;
     border-radius: 50%;
     padding: 0;
     display: flex;

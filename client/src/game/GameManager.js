@@ -821,14 +821,14 @@ export class GameManager {
     const myTheme = localPlayer.deckTheme || this.coinManager.getEquippedDeck();
 
     // Dynamically calculate negative margin so all cards fit without clipping or overflow
-    const cardWidth = isMobile ? (window.innerWidth <= 420 ? 48 : 56) : 85;
-    const maxHandWidth = Math.min(window.innerWidth - (isMobile ? 20 : 60), isMobile ? 480 : 860);
-    let cardMargin = isMobile ? -26 : -22;
+    const cardWidth = isMobile ? (window.innerWidth <= 420 ? 68 : 72) : 85;
+    const maxHandWidth = Math.min(window.innerWidth - (isMobile ? 16 : 60), isMobile ? 520 : 860);
+    let cardMargin = isMobile ? -30 : -22;
     if (count > 1) {
       const naturalWidth = cardWidth + (count - 1) * (cardWidth + cardMargin);
       if (naturalWidth > maxHandWidth) {
         const step = (maxHandWidth - cardWidth) / (count - 1);
-        cardMargin = Math.min(-12, Math.floor(step - cardWidth));
+        cardMargin = Math.min(-14, Math.floor(step - cardWidth));
       }
     }
 
@@ -886,40 +886,43 @@ export class GameManager {
 
           const dupTag = document.createElement('span');
           dupTag.className = 'duplicate-tag';
-          dupTag.title = 'Clique para selecionar e empilhar cartas de mesmo símbolo';
+          dupTag.title = 'Toque para selecionar e empilhar';
           dupTag.textContent = `${sameValueCards.length}x ⚡`;
-          dupTag.addEventListener('click', (e) => {
+
+          let lastDupTap = 0;
+          const onDupAction = (e) => {
             e.stopPropagation();
             e.preventDefault();
+            const now = Date.now();
+            if (now - lastDupTap < 280) return;
+            lastDupTap = now;
             this.handleToggleCardInStack(card, cards, isMyTurn);
-          });
+          };
+
+          dupTag.addEventListener('click', onDupAction);
+          dupTag.addEventListener('touchend', onDupAction);
           cardEl.appendChild(dupTag);
         }
 
-        // Left-click
-        cardEl.addEventListener('click', () => {
+        // Tap/click handler with debounce to eliminate double-tap and ghost-click bugs
+        let lastCardTap = 0;
+        const onCardAction = (e) => {
+          const now = Date.now();
+          if (now - lastCardTap < 280) {
+            if (e) { e.preventDefault(); e.stopPropagation(); }
+            return;
+          }
+          lastCardTap = now;
           this.handleCardLeftClick(card, cards, isMyTurn);
-        });
+        };
 
-        // Right-click to toggle in stack order
+        cardEl.addEventListener('click', onCardAction);
+
+        // Right-click to toggle in stack order (desktop)
         cardEl.addEventListener('contextmenu', (e) => {
           e.preventDefault();
           e.stopPropagation();
           this.handleToggleCardInStack(card, cards, isMyTurn);
-        });
-
-        // Touch hold for mobile
-        let holdTimer = null;
-        cardEl.addEventListener('touchstart', () => {
-          holdTimer = setTimeout(() => {
-            this.handleToggleCardInStack(card, cards, isMyTurn);
-          }, 350);
-        }, { passive: true });
-        cardEl.addEventListener('touchend', () => {
-          if (holdTimer) clearTimeout(holdTimer);
-        });
-        cardEl.addEventListener('touchmove', () => {
-          if (holdTimer) clearTimeout(holdTimer);
         });
       } else {
         cardEl.classList.add('not-playable');
@@ -979,6 +982,13 @@ export class GameManager {
         // Same value: toggle in/out of the stack order!
         const existingIdx = this.selectedCardOrder.indexOf(card.id);
         if (existingIdx !== -1) {
+          // If this is the only card selected and user taps it again: play it!
+          if (this.selectedCardOrder.length === 1 && directPlayable) {
+            this.selectedCardOrder = [];
+            this.updateStackPlayBar();
+            this.playCard(card);
+            return;
+          }
           this.selectedCardOrder.splice(existingIdx, 1);
         } else {
           this.selectedCardOrder.push(card.id);
@@ -995,9 +1005,14 @@ export class GameManager {
       }
     }
 
-    // If the card cannot be played directly on its own (it is only playable as part of a stack combo):
-    if (!directPlayable) {
-      this.selectedCardOrder.push(card.id);
+    // Check if player has other cards of the same value in hand (eligible for stacking)
+    const sameValueCards = allCards.filter(c => c.value === card.value && c.color !== 'wild');
+    const hasDuplicates = sameValueCards.length > 1;
+
+    // If the card has duplicates or is not direct playable alone:
+    // Enter stack selection mode!
+    if (hasDuplicates || !directPlayable) {
+      this.selectedCardOrder = [card.id];
       this.soundManager.playTurnSound();
       this.updateStackPlayBar();
       const localPlayer = state.players.get(this.localPlayerId);

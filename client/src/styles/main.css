@@ -53,25 +53,25 @@
 /* Responsive card dimensions for small devices and Discord Activity dock */
 @media (max-width: 900px), (max-height: 700px) {
   :root {
-    --card-width: 70px;
-    --card-height: 102px;
-    --card-radius: 9px;
+    --card-width: 76px;
+    --card-height: 112px;
+    --card-radius: 10px;
   }
 }
 
 @media (max-width: 600px), (max-height: 540px) {
   :root {
-    --card-width: 56px;
-    --card-height: 82px;
-    --card-radius: 7px;
+    --card-width: 72px;
+    --card-height: 106px;
+    --card-radius: 9px;
   }
 }
 
 @media (max-width: 420px), (max-height: 460px) {
   :root {
-    --card-width: 48px;
-    --card-height: 70px;
-    --card-radius: 6px;
+    --card-width: 68px;
+    --card-height: 100px;
+    --card-radius: 9px;
   }
 }
 
