@@ -884,6 +884,7 @@ export class GameManager {
         if (hasDuplicates) {
           cardEl.classList.add('has-duplicates');
 
+          // Duplicate counter badge (top-right)
           const dupTag = document.createElement('span');
           dupTag.className = 'duplicate-tag';
           dupTag.title = 'Toque para selecionar e empilhar';
@@ -894,7 +895,7 @@ export class GameManager {
             e.stopPropagation();
             e.preventDefault();
             const now = Date.now();
-            if (now - lastDupTap < 280) return;
+            if (now - lastDupTap < 260) return;
             lastDupTap = now;
             this.handleToggleCardInStack(card, cards, isMyTurn);
           };
@@ -902,26 +903,111 @@ export class GameManager {
           dupTag.addEventListener('click', onDupAction);
           dupTag.addEventListener('touchend', onDupAction);
           cardEl.appendChild(dupTag);
+
+          // Dedicated bottom selector pill ("⚡ Empilhar")
+          const bottomPill = document.createElement('span');
+          bottomPill.className = 'stack-bottom-pill';
+          bottomPill.textContent = '⚡ Empilhar';
+          bottomPill.title = 'Toque na parte inferior para empilhar';
+
+          let lastPillTap = 0;
+          const onPillAction = (e) => {
+            e.stopPropagation();
+            e.preventDefault();
+            const now = Date.now();
+            if (now - lastPillTap < 260) return;
+            lastPillTap = now;
+            this.handleToggleCardInStack(card, cards, isMyTurn);
+          };
+
+          bottomPill.addEventListener('click', onPillAction);
+          bottomPill.addEventListener('touchend', onPillAction);
+          cardEl.appendChild(bottomPill);
         }
 
-        // Tap/click handler with debounce to eliminate double-tap and ghost-click bugs
-        let lastCardTap = 0;
+        // --- Press & Hold (Long-Press) for Mobile Stacking ---
+        let longPressTimer = null;
+        let isLongPressTriggered = false;
+        let startX = 0;
+        let startY = 0;
+        let lastCardAction = 0;
+
+        const cancelLongPress = () => {
+          if (longPressTimer) {
+            clearTimeout(longPressTimer);
+            longPressTimer = null;
+          }
+        };
+
+        const onPointerDown = (e) => {
+          isLongPressTriggered = false;
+          startX = e.clientX;
+          startY = e.clientY;
+          cancelLongPress();
+
+          // Only listen for long-press if it's the player's turn and can be stacked/played
+          if (isMyTurn && (hasDuplicates || matchesActiveStack)) {
+            longPressTimer = setTimeout(() => {
+              isLongPressTriggered = true;
+              if (navigator.vibrate) {
+                try { navigator.vibrate(40); } catch (_) {}
+              }
+              this.handleToggleCardInStack(card, cards, isMyTurn);
+            }, 360);
+          }
+        };
+
+        const onPointerMove = (e) => {
+          if (!longPressTimer) return;
+          const dist = Math.hypot(e.clientX - startX, e.clientY - startY);
+          if (dist > 12) {
+            cancelLongPress();
+          }
+        };
+
+        cardEl.addEventListener('pointerdown', onPointerDown);
+        cardEl.addEventListener('pointermove', onPointerMove);
+        cardEl.addEventListener('pointerup', cancelLongPress);
+        cardEl.addEventListener('pointercancel', cancelLongPress);
+
+        // --- Click / Tap Handler ---
         const onCardAction = (e) => {
-          const now = Date.now();
-          if (now - lastCardTap < 280) {
+          if (isLongPressTriggered) {
+            // Already handled by long press
+            isLongPressTriggered = false;
             if (e) { e.preventDefault(); e.stopPropagation(); }
             return;
           }
-          lastCardTap = now;
+          cancelLongPress();
+
+          const now = Date.now();
+          if (now - lastCardAction < 260) {
+            if (e) { e.preventDefault(); e.stopPropagation(); }
+            return;
+          }
+          lastCardAction = now;
+
+          // Check if user tapped the bottom area of the card (user requested: "clicar na parte inferior da carta pra selecionar ela pra empilhar")
+          if (e && e.clientY && hasDuplicates && this.selectedCardOrder.length === 0) {
+            const rect = cardEl.getBoundingClientRect();
+            const isBottomZone = (e.clientY - rect.top) >= (rect.height * 0.58);
+            if (isBottomZone) {
+              if (e) { e.preventDefault(); e.stopPropagation(); }
+              this.handleToggleCardInStack(card, cards, isMyTurn);
+              return;
+            }
+          }
+
           this.handleCardLeftClick(card, cards, isMyTurn);
         };
 
         cardEl.addEventListener('click', onCardAction);
 
-        // Right-click to toggle in stack order (desktop)
+        // --- Right-Click on PC to toggle in stack order ---
         cardEl.addEventListener('contextmenu', (e) => {
           e.preventDefault();
           e.stopPropagation();
+          cancelLongPress();
           this.handleToggleCardInStack(card, cards, isMyTurn);
         });
       } else {
@@ -979,16 +1065,9 @@ export class GameManager {
       const firstCard = allCards.find(c => c.id === this.selectedCardOrder[0]);
 
       if (firstCard && firstCard.value === card.value) {
-        // Same value: toggle in/out of the stack order!
+        // Same value: toggle in/out of the stack!
         const existingIdx = this.selectedCardOrder.indexOf(card.id);
         if (existingIdx !== -1) {
-          // If this is the only card selected and user taps it again: play it!
-          if (this.selectedCardOrder.length === 1 && directPlayable) {
-            this.selectedCardOrder = [];
-            this.updateStackPlayBar();
-            this.playCard(card);
-            return;
-          }
           this.selectedCardOrder.splice(existingIdx, 1);
         } else {
           this.selectedCardOrder.push(card.id);
@@ -999,19 +1078,33 @@ export class GameManager {
         this.renderHand(localPlayer, isMyTurn, state, topCard);
         return;
       } else {
-        // Clicked a card with different value -> clear stack selection
+        // Clicked a card with a different value -> cancel active stack
         this.selectedCardOrder = [];
         this.updateStackPlayBar();
+        // If this new card is playable, play it immediately as a single card!
+        if (directPlayable) {
+          this.playCard(card);
+          return;
+        }
+        const localPlayer = state.players.get(this.localPlayerId);
+        this.renderHand(localPlayer, isMyTurn, state, topCard);
+        return;
       }
     }
 
-    // Check if player has other cards of the same value in hand (eligible for stacking)
-    const sameValueCards = allCards.filter(c => c.value === card.value && c.color !== 'wild');
-    const hasDuplicates = sameValueCards.length > 1;
+    // --- Single Card Play (Stack mode is NOT active) ---
+    // If the card is directly playable, play it immediately as a single card!
+    // Even if duplicates exist, single tap plays ONE card without forcing stack mode!
+    if (directPlayable) {
+      this.playCard(card);
+      return;
+    }
 
-    // If the card has duplicates or is not direct playable alone:
-    // Enter stack selection mode!
-    if (hasDuplicates || !directPlayable) {
+    // If it's not directly playable, but belongs to a same-value duplicate group that can be stacked:
+    const sameValueCards = allCards.filter(c => c.value === card.value && c.color !== 'wild');
+    const canBridge = sameValueCards.some(c => this.canPlayLocally(c, topCard, state.currentColor, state.stackActive));
+    if (canBridge) {
+      // Enter stack mode on this card so user can pick the bridging card
       this.selectedCardOrder = [card.id];
       this.soundManager.playTurnSound();
       this.updateStackPlayBar();
@@ -1019,9 +1112,6 @@ export class GameManager {
       this.renderHand(localPlayer, isMyTurn, state, topCard);
       return;
     }
-
-    // Normal single-card play:
-    this.playCard(card);
   }
 
   updateStackPlayBar() {
@@ -1049,11 +1139,11 @@ export class GameManager {
         if (isSinglePlayable) {
           btnPlay.disabled = false;
           btnPlay.classList.remove('btn-disabled');
-          btnPlay.innerHTML = `⚡ Jogar 1 Carta <span class="stack-btn-hint">(ou clique em outras para empilhar)</span>`;
+          btnPlay.innerHTML = `⚡ Jogar 1 Carta <span class="stack-btn-hint">(+ toque em outra para somar)</span>`;
         } else {
           btnPlay.disabled = true;
           btnPlay.classList.add('btn-disabled');
-          btnPlay.innerHTML = `⚡ Selecione outra carta de mesmo símbolo para empilhar`;
+          btnPlay.innerHTML = `⚡ Selecione outra carta de mesmo símbolo`;
         }
       } else {
         btnPlay.disabled = false;
@@ -1069,7 +1159,7 @@ export class GameManager {
         const colorNames = { red: 'Vermelho', blue: 'Azul', green: 'Verde', yellow: 'Amarelo', wild: 'Coringa' };
         const colorName = colorNames[topResultCard?.color] || topResultCard?.color || '';
 
-        btnPlay.innerHTML = `⚡ Jogar <strong>${count} Cartas</strong> Empilhadas <span class="stack-color-tag">Nova cor: ${colorName}</span>`;
+        btnPlay.innerHTML = `⚡ Jogar <strong>${count} Cartas</strong> <span class="stack-color-tag">${colorName}</span>`;
       }
     } else {
       bar.classList.add('hidden');

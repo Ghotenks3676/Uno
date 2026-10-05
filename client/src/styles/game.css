@@ -647,6 +647,35 @@
   box-shadow: 0 4px 14px rgba(255, 199, 44, 0.9);
 }
 
+/* Bottom stack selector pill on cards with duplicates */
+.stack-bottom-pill {
+  position: absolute;
+  bottom: 4px;
+  left: 50%;
+  transform: translateX(-50%);
+  background: rgba(18, 14, 28, 0.92);
+  border: 1.5px solid #FFC72C;
+  color: #FFC72C;
+  font-size: 0.62rem;
+  font-weight: 800;
+  padding: 1px 7px;
+  border-radius: 9px;
+  white-space: nowrap;
+  pointer-events: auto;
+  cursor: pointer;
+  z-index: 25;
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.5);
+  transition: transform 0.15s ease, background 0.15s ease;
+  letter-spacing: 0.2px;
+}
+
+.stack-bottom-pill:hover, .stack-bottom-pill:active {
+  background: #FFC72C;
+  color: #1a0f00;
+  transform: translateX(-50%) scale(1.08);
+  box-shadow: 0 0 10px rgba(255, 199, 44, 0.8);
+}
+
 /* Opponents Area */
 .opponents-area {
   position: absolute;
@@ -1965,10 +1994,11 @@
     bottom: -6px;
   }
   .center-area {
+    top: 38%;
     gap: 0.85rem;
   }
   .game-shop-btn {
-    top: 8px;
+    top: 48px;
     right: 8px;
     padding: 0.25rem 0.65rem;
     font-size: 0.8rem;
@@ -1986,8 +2016,8 @@
   .opponent-slot.top { top: 6px; }
   .opponent-slot.top-left { top: 6px; left: 6px; }
   .opponent-slot.top-right { top: 6px; right: 6px; }
-  .opponent-slot.left { top: 20%; left: 4px; }
-  .opponent-slot.right { top: 20%; right: 4px; }
+  .opponent-slot.left { top: 22%; left: 4px; }
+  .opponent-slot.right { top: 22%; right: 4px; }
   .opponent-slot.bottom-left { bottom: calc(var(--card-height) + 120px); left: 4px; }
   .opponent-slot.bottom-right { bottom: calc(var(--card-height) + 120px); right: 4px; }
 
@@ -1997,16 +2027,16 @@
     border-width: 1.5px;
   }
   .opponent-info {
-    padding: 0.12rem 0.4rem;
+    padding: 0.15rem 0.45rem;
     min-width: 50px;
     border-radius: 10px;
   }
   .opponent-name {
-    font-size: 0.65rem;
-    max-width: 60px;
+    font-size: 0.72rem;
+    max-width: 75px;
   }
   .opponent-count {
-    font-size: 0.6rem;
+    font-size: 0.65rem;
   }
   .card-mini {
     width: 14px;
@@ -2022,28 +2052,30 @@
   }
   .local-player-badge {
     pointer-events: auto;
-    padding: 0.2rem 0.65rem;
-    border-radius: 16px;
-    gap: 0.4rem;
-    margin-bottom: 4px;
+    padding: 0.25rem 0.75rem;
+    border-radius: 18px;
+    gap: 0.45rem;
+    margin-bottom: 6px;
+    box-shadow: 0 4px 15px rgba(0, 0, 0, 0.35);
   }
   .local-avatar {
-    width: 26px;
-    height: 26px;
+    width: 28px;
+    height: 28px;
   }
   .local-name {
-    font-size: 0.75rem;
-    max-width: 75px;
+    font-size: 0.82rem;
+    max-width: 110px;
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
   }
   .local-card-count {
-    font-size: 0.65rem;
+    font-size: 0.72rem;
   }
   .turn-badge {
-    font-size: 0.62rem;
-    padding: 0.15rem 0.45rem;
+    font-size: 0.68rem;
+    padding: 0.18rem 0.5rem;
+    border-radius: 10px;
   }
 
   /* Hand - NEVER clip vertically; allow dynamic card layout */
@@ -2062,18 +2094,18 @@
     margin-left: -26px;
   }
 
-  /* UNO Button HUD - Floating right above hand, thumb-friendly circular button */
+  /* UNO Button HUD - Floating higher on right side to avoid collision with stack bar and hand */
   .uno-action-hud {
     position: absolute;
-    bottom: calc(var(--card-height) + max(56px, env(safe-area-inset-bottom, 56px)) + 12px);
-    right: 8px;
+    bottom: calc(var(--card-height) + max(56px, env(safe-area-inset-bottom, 56px)) + 65px);
+    right: 10px;
     gap: 0.4rem;
     z-index: 50;
     pointer-events: auto;
   }
   .uno-btn {
-    width: 60px;
-    height: 60px;
+    width: 58px;
+    height: 58px;
     border-radius: 50%;
     padding: 0;
     display: flex;
@@ -2093,58 +2125,75 @@
     white-space: nowrap;
   }
 
-  /* Multi-Card Stack Play Bar - Anchored left above hand, never colliding with UNO button */
+  /* Multi-Card Stack Play Bar - Centered floating pill with high contrast, completely clear of UNO button */
   .stack-play-bar {
     position: absolute;
-    bottom: calc(var(--card-height) + max(56px, env(safe-area-inset-bottom, 56px)) + 12px);
-    left: 8px;
+    bottom: calc(var(--card-height) + max(56px, env(safe-area-inset-bottom, 56px)) + 30px);
+    left: 50%;
     right: auto;
-    transform: none;
-    max-width: calc(100vw - 78px);
-    padding: 0.35rem 0.75rem;
-    border-radius: 18px;
-    z-index: 45;
+    transform: translateX(-50%);
+    width: auto;
+    max-width: calc(100vw - 20px);
+    padding: 0.35rem 0.65rem;
+    border-radius: 20px;
+    z-index: 60;
     display: flex;
     align-items: center;
-    gap: 0.4rem;
+    justify-content: center;
+    gap: 0.5rem;
     pointer-events: auto;
+    background: rgba(18, 14, 28, 0.92);
+    backdrop-filter: blur(12px);
+    -webkit-backdrop-filter: blur(12px);
+    border: 1.5px solid rgba(255, 255, 255, 0.2);
+    box-shadow: 0 8px 24px rgba(0, 0, 0, 0.55);
   }
   .btn-play-stacked {
-    padding: 0.45rem 0.85rem;
-    font-size: 0.82rem;
+    padding: 0.45rem 0.95rem;
+    font-size: 0.84rem;
+    font-weight: 900;
+    border-radius: 16px;
+    border: 2px solid #FFFFFF;
+    display: inline-flex;
+    align-items: center;
+    gap: 0.35rem;
     white-space: nowrap;
     overflow: hidden;
     text-overflow: ellipsis;
-    display: flex;
-    align-items: center;
-    gap: 0.3rem;
   }
   .btn-play-stacked .stack-color-tag {
-    padding: 1px 6px;
+    padding: 2px 7px;
     font-size: 0.72rem;
     border-radius: 8px;
-    margin-left: 4px;
+    margin-left: 2px;
   }
   .btn-cancel-stacked {
-    width: 32px;
-    height: 32px;
+    width: 34px;
+    height: 34px;
     flex-shrink: 0;
+    border-radius: 50%;
+    border: 2px solid #FFFFFF;
   }
 
-  /* Drawn Card HUD - Anchored left above hand */
+  /* Drawn Card HUD - Centered floating pill */
   .drawn-card-hud {
     position: absolute;
-    bottom: calc(var(--card-height) + max(56px, env(safe-area-inset-bottom, 56px)) + 12px);
-    left: 8px;
+    bottom: calc(var(--card-height) + max(56px, env(safe-area-inset-bottom, 56px)) + 30px);
+    left: 50%;
     right: auto;
-    transform: none;
-    max-width: calc(100vw - 78px);
-    padding: 0.35rem 0.65rem;
-    border-radius: 16px;
-    font-size: 0.8rem;
-    z-index: 55;
-    gap: 0.4rem;
+    transform: translateX(-50%);
+    max-width: calc(100vw - 20px);
+    padding: 0.35rem 0.75rem;
+    border-radius: 18px;
+    font-size: 0.82rem;
+    z-index: 60;
+    gap: 0.45rem;
     pointer-events: auto;
+    background: rgba(18, 14, 28, 0.92);
+    backdrop-filter: blur(12px);
+    -webkit-backdrop-filter: blur(12px);
+    border: 1.5px solid rgba(255, 255, 255, 0.2);
+    box-shadow: 0 8px 24px rgba(0, 0, 0, 0.55);
   }
   .drawn-hud-preview {
     gap: 0.3rem;
