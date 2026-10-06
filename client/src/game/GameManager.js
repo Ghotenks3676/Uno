@@ -32,6 +32,12 @@ export class GameManager {
     this.selectedCardOrder = [];
     this.drawnCardInfo = null;
 
+    // Social, House Rules & Polish state
+    this.handSortMode = 'default'; // 'default' | 'color' | 'value'
+    this.isEmoteDrawerOpen = false;
+    this.jumpInCardId = null;
+    this.bgmPlaying = false;
+
     // Apply equipped deck theme sounds
     this.soundManager.setDeckTheme(this.coinManager.getEquippedDeck());
 
@@ -48,17 +54,26 @@ export class GameManager {
 
     this.container.innerHTML = `
       <div class="game-table" id="game-table">
+        <!-- Action Log Ticker (Feed de Ações) -->
+        <div id="action-log-ticker" class="action-log-ticker"></div>
+
         <!-- Corner Felt Cards (Matching Lobby) -->
         <div class="felt-corner-card top-left"></div>
         <div class="felt-corner-card top-right"></div>
         <div class="felt-corner-card bottom-left"></div>
         <div class="felt-corner-card bottom-right"></div>
 
-        <button id="btn-game-shop" class="game-shop-btn" title="Loja de Baralhos">
-          <span class="coin-icon">🪙</span>
-          <span id="game-coin-display">${this.coinManager.getBalance()}</span>
-          <span class="game-shop-tag">Loja</span>
-        </button>
+        <!-- Header Actions: BGM Toggle & Shop -->
+        <div class="game-top-actions" style="position: absolute; top: 12px; right: 12px; z-index: 40; display: flex; align-items: center; gap: 8px;">
+          <button id="btn-bgm-toggle" class="bgm-toggle-btn" title="Ligar/Desligar Música Ambiente">
+            🎵 BGM: Desligada
+          </button>
+          <button id="btn-game-shop" class="game-shop-btn" title="Loja de Baralhos" style="position: static;">
+            <span class="coin-icon">🪙</span>
+            <span id="game-coin-display">${this.coinManager.getBalance()}</span>
+            <span class="game-shop-tag">Loja</span>
+          </button>
+        </div>
 
         <div class="table-3d-wrapper">
           <div class="table-surface">
@@ -85,6 +100,19 @@ export class GameManager {
 
         <div id="opponents-area" class="opponents-area"></div>
 
+        <!-- Jump-In Instant Button (House Rule: Jump-In) -->
+        <button id="btn-jump-in" class="btn-jump-in hidden">⚡ CORTAR VEZ (JUMP-IN)!</button>
+
+        <!-- Quick Emote Drawer -->
+        <div id="emote-picker-drawer" class="emote-picker-drawer hidden">
+          <button class="emote-option-btn" data-emote="😭">😭</button>
+          <button class="emote-option-btn" data-emote="😈">😈</button>
+          <button class="emote-option-btn" data-emote="🤡">🤡</button>
+          <button class="emote-option-btn" data-emote="🔥">🔥</button>
+          <button class="emote-option-btn" data-emote="👏">👏</button>
+          <button class="emote-option-btn" data-emote="💤">💤</button>
+        </div>
+
         <!-- Multi-card stack play bar -->
         <div id="stack-play-bar" class="stack-play-bar hidden">
           <button id="btn-play-stacked" class="btn-play-stacked">
@@ -107,9 +135,20 @@ export class GameManager {
           </div>
         </div>
 
+        <!-- Local Player Area with Hand Sorting Controls & Scroll Container -->
         <div id="local-player-area" class="local-player-area">
-          <div id="local-info" class="local-info"></div>
-          <div id="local-hand" class="hand"></div>
+          <div class="hand-controls-bar">
+            <div id="local-info" class="local-info"></div>
+            <button id="btn-sort-hand" class="btn-hand-sort" title="Mudar ordenação da mão">
+              🗂️ Organizar: <span id="sort-mode-label">Padrão</span>
+            </button>
+            <button id="btn-open-emotes" class="btn-open-emotes" title="Enviar Emote / Reação">
+              😀 Reações
+            </button>
+          </div>
+          <div class="hand-scroll-wrapper">
+            <div id="local-hand" class="hand"></div>
+          </div>
         </div>
 
         <!-- Dedicated UNO Action HUD -->
@@ -139,6 +178,9 @@ export class GameManager {
             <button id="btn-cancel-color" class="btn-cancel-color" title="Cancelar troca de cor">✕ Cancelar Jogada</button>
           </div>
         </div>
+
+        <!-- 7-0 Swap Overlay Container -->
+        <div id="seven-swap-container"></div>
       </div>
     `;
 
@@ -186,7 +228,6 @@ export class GameManager {
     const btnHudDismiss = this.container.querySelector('#btn-hud-dismiss');
     if (btnHudDismiss) {
       btnHudDismiss.addEventListener('click', () => {
-        // Just hide the HUD bar, player can still play or stack from hand
         const hud = this.container.querySelector('#drawn-card-hud');
         if (hud) hud.classList.add('hidden');
       });
@@ -269,6 +310,87 @@ export class GameManager {
         shop.show();
       });
     }
+
+    // BGM Audio Toggle button
+    const bgmBtn = this.container.querySelector('#btn-bgm-toggle');
+    if (bgmBtn) {
+      bgmBtn.addEventListener('click', () => {
+        this.bgmPlaying = this.soundManager.toggleBgm();
+        bgmBtn.innerHTML = this.bgmPlaying ? '🎵 BGM: Ligada' : '🔇 BGM: Muda';
+        bgmBtn.style.color = this.bgmPlaying ? '#16A34A' : '#7A6952';
+      });
+    }
+
+    // Hand Sort button
+    const sortBtn = this.container.querySelector('#btn-sort-hand');
+    const sortLabel = this.container.querySelector('#sort-mode-label');
+    if (sortBtn) {
+      sortBtn.addEventListener('click', () => {
+        if (this.handSortMode === 'default') {
+          this.handSortMode = 'color';
+          if (sortLabel) sortLabel.textContent = 'Cor 🎨';
+        } else if (this.handSortMode === 'color') {
+          this.handSortMode = 'value';
+          if (sortLabel) sortLabel.textContent = 'Valor 🔢';
+        } else {
+          this.handSortMode = 'default';
+          if (sortLabel) sortLabel.textContent = 'Padrão';
+        }
+        this.soundManager.playCardSound();
+        this._lastHandKey = null;
+        const state = this.room.state;
+        const localPlayer = state.players.get(this.localPlayerId);
+        const topCard = state.discardPile.length > 0 ? state.discardPile[state.discardPile.length - 1] : null;
+        this.renderHand(localPlayer, state.playerOrder[state.currentPlayerIndex] === this.localPlayerId, state, topCard);
+      });
+    }
+
+    // Emotes toggle & drawer
+    const emotesBtn = this.container.querySelector('#btn-open-emotes');
+    const emotesDrawer = this.container.querySelector('#emote-picker-drawer');
+    if (emotesBtn && emotesDrawer) {
+      emotesBtn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        this.isEmoteDrawerOpen = !this.isEmoteDrawerOpen;
+        if (this.isEmoteDrawerOpen) {
+          emotesDrawer.classList.remove('hidden');
+        } else {
+          emotesDrawer.classList.add('hidden');
+        }
+      });
+
+      document.addEventListener('click', (e) => {
+        if (this.isEmoteDrawerOpen && !emotesDrawer.contains(e.target) && e.target !== emotesBtn) {
+          this.isEmoteDrawerOpen = false;
+          emotesDrawer.classList.add('hidden');
+        }
+      });
+
+      emotesDrawer.querySelectorAll('.emote-option-btn').forEach(btn => {
+        btn.addEventListener('click', () => {
+          const emote = btn.getAttribute('data-emote');
+          if (emote) {
+            this.room.send('send_emote', { emote });
+            this.soundManager.playEmotePopSound();
+            this.isEmoteDrawerOpen = false;
+            emotesDrawer.classList.add('hidden');
+          }
+        });
+      });
+    }
+
+    // Jump-In button
+    const jumpInBtn = this.container.querySelector('#btn-jump-in');
+    if (jumpInBtn) {
+      jumpInBtn.addEventListener('click', () => {
+        if (this.jumpInCardId) {
+          this.room.send('jump_in', { cardId: this.jumpInCardId });
+          this.soundManager.playJumpInSound();
+          this.triggerScreenShake();
+          jumpInBtn.classList.add('hidden');
+        }
+      });
+    }
   }
 
   handleColorOptionClick(chosenColor) {
@@ -304,6 +426,38 @@ export class GameManager {
   }
 
   attachListeners() {
+    // Action Log Ticker messages
+    this.room.onMessage('game_action_log', (data) => {
+      this.pushActionLog(data.text, data.type);
+    });
+
+    // Floating Emotes
+    this.room.onMessage('player_emote', (data) => {
+      this.displayFloatingEmote(data.playerId, data.emote);
+    });
+
+    // Jump-In Alert
+    this.room.onMessage('jump_in_alert', (data) => {
+      this.soundManager.playJumpInSound();
+      this.triggerScreenShake();
+      this.showComboBanner(`⚡ CORTE DE ${data.playerName || 'JOGADOR'}!`);
+    });
+
+    // 7-0 Hand Swap Target Selector
+    this.room.onMessage('choose_swap_target', (data) => {
+      this.openSevenSwapModal(data.validTargets);
+    });
+
+    this.room.onMessage('hand_swapped', (data) => {
+      this.soundManager.playTurnSound();
+      this.showToast(`🔄 Mãos trocadas entre ${data.player1Name} e ${data.player2Name}!`, 'info');
+    });
+
+    this.room.onMessage('hands_rotated', (data) => {
+      this.soundManager.playReverseSound();
+      this.showToast(`🔄 Regra do 0: Todas as mãos foram rodadas!`, 'warning');
+    });
+
     this.room.onMessage('card_played', (data) => {
       this.soundManager.playCardSound();
 
@@ -311,6 +465,17 @@ export class GameManager {
       const playerName = player ? player.name : (data.playerId === this.localPlayerId ? 'Você' : 'Jogador');
       const avatarUrl = player ? player.avatar : null;
       const count = data.cards ? data.cards.length : 1;
+
+      // Special visual feedback: Screen shake and combo banner for multi-card stacks or +4
+      if (count >= 2) {
+        this.triggerScreenShake();
+        this.soundManager.playComboSound();
+        if (count === 2) this.showComboBanner('DUPLO COMBO! ⚡⚡');
+        else if (count === 3) this.showComboBanner('TRIPLO COMBO! 🔥🔥🔥');
+        else this.showComboBanner(`MEGA STACK (${count}x)! 💥💥💥`);
+      } else if (data.card?.value === 'wild_draw4') {
+        this.triggerScreenShake();
+      }
 
       // Show readable Card Played Announcement Banner
       if (data.card) {
@@ -389,6 +554,110 @@ export class GameManager {
 
     this.room.onMessage('card_drawn', (data) => {
       this.handleCardDrawn(data);
+    });
+  }
+
+  pushActionLog(text, type = 'info') {
+    const ticker = this.container.querySelector('#action-log-ticker');
+    if (!ticker) return;
+
+    const item = document.createElement('div');
+    item.className = `action-log-item ${type}`;
+    item.textContent = text;
+    ticker.appendChild(item);
+
+    // Keep max 4 visible items
+    const items = ticker.querySelectorAll('.action-log-item');
+    if (items.length > 4) {
+      items[0].remove();
+    }
+
+    setTimeout(() => {
+      item.style.opacity = '0';
+      item.style.transform = 'translateY(-10px)';
+      setTimeout(() => item.remove(), 400);
+    }, 4500);
+  }
+
+  triggerScreenShake() {
+    const table = this.container.querySelector('#game-table');
+    if (table) {
+      table.classList.add('screen-shake');
+      setTimeout(() => {
+        table.classList.remove('screen-shake');
+      }, 450);
+    }
+  }
+
+  showComboBanner(text) {
+    const existing = this.container.querySelector('.combo-popup-banner');
+    if (existing) existing.remove();
+
+    const banner = document.createElement('div');
+    banner.className = 'combo-popup-banner';
+    banner.textContent = text;
+    this.container.appendChild(banner);
+
+    setTimeout(() => {
+      banner.remove();
+    }, 1900);
+  }
+
+  displayFloatingEmote(playerId, emote) {
+    let targetEl = null;
+    if (playerId === this.localPlayerId) {
+      targetEl = this.container.querySelector('#local-info .local-avatar');
+    } else {
+      targetEl = this.container.querySelector(`.opponent-slot[data-player-id="${playerId}"] .opponent-avatar`);
+    }
+
+    if (!targetEl) return;
+    const rect = targetEl.getBoundingClientRect();
+
+    const bubble = document.createElement('div');
+    bubble.className = 'floating-emote-bubble';
+    bubble.textContent = emote;
+    bubble.style.left = `${rect.left + rect.width / 2 - 18}px`;
+    bubble.style.top = `${rect.top - 15}px`;
+
+    document.body.appendChild(bubble);
+    this.soundManager.playEmotePopSound();
+
+    setTimeout(() => {
+      bubble.remove();
+    }, 2200);
+  }
+
+  openSevenSwapModal(validTargets) {
+    const container = this.container.querySelector('#seven-swap-container');
+    if (!container || !validTargets || validTargets.length === 0) return;
+
+    container.innerHTML = `
+      <div class="seven-swap-overlay">
+        <div class="seven-swap-card">
+          <div class="seven-swap-title">🔄 Regra do 7: Trocar de Mão!</div>
+          <div class="seven-swap-desc">Escolha um jogador para trocar de mão imediatamente:</div>
+          <div class="seven-swap-list">
+            ${validTargets.map(t => `
+              <button class="btn-swap-target" data-target-id="${t.id}">
+                <span>${t.name} ${t.isBot ? '🤖' : ''}</span>
+                <span style="font-size: 0.85rem; opacity: 0.85;">${t.cardCount} cartas</span>
+              </button>
+            `).join('')}
+          </div>
+        </div>
+      </div>
+    `;
+
+    container.querySelectorAll('.btn-swap-target').forEach(btn => {
+      btn.addEventListener('click', () => {
+        const targetId = btn.getAttribute('data-target-id');
+        if (targetId) {
+          this.room.send('swap_hand_seven', { targetId });
+          this.soundManager.playTurnSound();
+          container.innerHTML = '';
+        }
+      });
     });
   }
 
@@ -493,7 +762,7 @@ export class GameManager {
       }
     }
 
-    // Render stacked discard pile (only if discard changed)
+    // Discard pile check
     const topCard = state.discardPile.length > 0
       ? state.discardPile[state.discardPile.length - 1]
       : null;
@@ -534,11 +803,11 @@ export class GameManager {
       }
     }
 
-    // Render opponents (only when players, card counts, or turn changes)
+    // Render opponents
     let opponentsKey = `${currentPlayerId}_`;
     state.players.forEach(p => {
       if (p.id !== this.localPlayerId) {
-        opponentsKey += `${p.id}:${p.cardCount}:${p.hasCalledUno}:${p.isConnected};`;
+        opponentsKey += `${p.id}:${p.cardCount}:${p.hasCalledUno}:${p.isConnected}:${p.teamId || ''};`;
       }
     });
     if (this._lastOpponentsKey !== opponentsKey) {
@@ -548,13 +817,13 @@ export class GameManager {
 
     // Render local player hand & info
     if (localPlayer) {
-      const infoKey = `${localPlayer.name}_${localPlayer.cardCount}_${localPlayer.hasCalledUno}_${isMyTurn}_${localPlayer.avatar || ''}`;
+      const infoKey = `${localPlayer.name}_${localPlayer.cardCount}_${localPlayer.hasCalledUno}_${isMyTurn}_${localPlayer.avatar || ''}_${localPlayer.teamId || ''}`;
       if (this._lastInfoKey !== infoKey) {
         this._lastInfoKey = infoKey;
         this.renderLocalInfo(localPlayer, isMyTurn);
       }
 
-      let handKey = `${isMyTurn}_${state.currentColor || ''}_${state.stackActive ? state.stackCount : 0}_${topCard?.id || ''}_`;
+      let handKey = `${isMyTurn}_${state.currentColor || ''}_${state.stackActive ? state.stackCount : 0}_${topCard?.id || ''}_${this.handSortMode}_`;
       for (let i = 0; i < localPlayer.cards.length; i++) {
         const c = localPlayer.cards[i];
         handKey += `${c.id}:${c.color}:${c.value};`;
@@ -570,12 +839,32 @@ export class GameManager {
     // Update UNO Action HUD
     this.updateUnoHud(state, localPlayer);
 
+    // Jump-In Instant Button (House Rule: Jump-In)
+    const jumpInBtn = this.container.querySelector('#btn-jump-in');
+    if (jumpInBtn) {
+      const jumpInRule = state.houseRules?.jumpIn;
+      if (jumpInRule && !isMyTurn && topCard && topCard.color !== 'wild' && localPlayer) {
+        const matchingCard = localPlayer.cards.find(c => c.color === topCard.color && c.value === topCard.value && c.color !== 'wild');
+        if (matchingCard) {
+          this.jumpInCardId = matchingCard.id;
+          jumpInBtn.classList.remove('hidden');
+          jumpInBtn.innerHTML = `⚡ CORTAR VEZ COM ${this.getCardName(matchingCard)}!`;
+        } else {
+          this.jumpInCardId = null;
+          jumpInBtn.classList.add('hidden');
+        }
+      } else {
+        this.jumpInCardId = null;
+        jumpInBtn.classList.add('hidden');
+      }
+    }
+
     // Turn timer
     const timerEl = this.container.querySelector('#turn-timer');
     if (state.turnTimer > 0 && isMyTurn) {
       timerEl.textContent = `⏱ ${state.turnTimer}s`;
       timerEl.classList.remove('hidden');
-      if (state.turnTimer <= 10) {
+      if (state.turnTimer <= (state.houseRules?.blitzTimer ? 5 : 10)) {
         timerEl.classList.add('warning');
       } else {
         timerEl.classList.remove('warning');
@@ -596,7 +885,6 @@ export class GameManager {
     const challengeBtn = this.container.querySelector('#btn-challenge-uno');
     if (!unoBtn || !challengeBtn) return;
 
-    // 1. Local player UNO button state
     if (localPlayer) {
       if (localPlayer.cardCount <= 2 && !localPlayer.hasCalledUno) {
         unoBtn.className = 'uno-btn active-pulse';
@@ -610,7 +898,6 @@ export class GameManager {
       }
     }
 
-    // 2. Challenge UNO button: Show if ANY opponent has 1 card without having called UNO!
     let vulnerableOpponent = null;
     state.players.forEach(p => {
       if (p.id !== this.localPlayerId && p.cardCount === 1 && !p.hasCalledUno) {
@@ -635,7 +922,6 @@ export class GameManager {
       return;
     }
 
-    // Show up to the last 10 cards stacked in the center
     const maxVisible = 10;
     const startIndex = Math.max(0, discardPile.length - maxVisible);
     const visibleCards = [];
@@ -655,7 +941,6 @@ export class GameManager {
       cardEl.classList.add('stacked');
       cardEl.style.pointerEvents = 'none';
 
-      // Deterministic offset & rotation based on card hash
       const transform = this.getCardStackTransform(card.id || String(originalIndex), originalIndex);
       cardEl.style.transform = `translate(${transform.x}px, ${transform.y}px) rotate(${transform.rot}deg)`;
       cardEl.style.zIndex = idx + 1;
@@ -682,9 +967,9 @@ export class GameManager {
     for (let i = 0; i < seedStr.length; i++) {
       hash = ((hash << 5) - hash) + seedStr.charCodeAt(i) | 0;
     }
-    const rot = ((Math.abs(hash) % 24) - 12); // -12deg to +12deg
-    const x = ((Math.abs(hash >> 3) % 12) - 6); // -6px to +6px
-    const y = ((Math.abs(hash >> 6) % 12) - 6); // -6px to +6px
+    const rot = ((Math.abs(hash) % 24) - 12);
+    const x = ((Math.abs(hash >> 3) % 12) - 6);
+    const y = ((Math.abs(hash >> 6) % 12) - 6);
     return { rot, x, y };
   }
 
@@ -694,11 +979,13 @@ export class GameManager {
       ? `<img src="${player.avatar}" class="local-avatar" alt="${player.name}">`
       : `<div class="local-avatar placeholder">${(player.name || 'J').charAt(0).toUpperCase()}</div>`;
 
+    const teamTag = player.teamId ? `<span class="teammate-partner-badge" style="background:#2563EB;">TIME ${player.teamId}</span>` : '';
+
     infoEl.innerHTML = `
       <div class="local-player-badge ${isMyTurn ? 'my-turn' : ''}">
         ${avatarHtml}
         <div class="local-player-text">
-          <span class="local-name">${player.name}</span>
+          <span class="local-name">${player.name} ${teamTag}</span>
           <span class="local-card-count">${player.cardCount} cartas</span>
         </div>
         ${player.hasCalledUno && player.cardCount <= 2 ? '<span class="badge-uno-called">UNO!</span>' : ''}
@@ -718,6 +1005,8 @@ export class GameManager {
 
     const myIndex = order.indexOf(this.localPlayerId);
     const positions = this.getOpponentPositions(order.length - 1);
+    const localPlayer = state.players.get(this.localPlayerId);
+    const isTeamMode = !!state.houseRules?.teamMode;
 
     let posIdx = 0;
     for (let i = 1; i < order.length; i++) {
@@ -731,9 +1020,10 @@ export class GameManager {
       posIdx++;
 
       const isVulnerable = opp.cardCount === 1 && !opp.hasCalledUno;
+      const isTeammate = isTeamMode && localPlayer?.teamId && opp.teamId && (localPlayer.teamId === opp.teamId);
 
       const el = document.createElement('div');
-      el.className = `opponent-slot ${pos} ${isTurn ? 'active' : ''} ${isVulnerable ? 'unprotected-uno' : ''}`;
+      el.className = `opponent-slot ${pos} ${isTurn ? 'active' : ''} ${isVulnerable ? 'unprotected-uno' : ''} ${isTeammate ? 'is-teammate' : ''}`;
       el.dataset.playerId = oppId;
 
       const avatarUrl = opp.avatar || '';
@@ -741,22 +1031,37 @@ export class GameManager {
         ? `<img src="${avatarUrl}" class="opponent-avatar" alt="${opp.name}">`
         : `<div class="opponent-avatar placeholder">${opp.name.charAt(0).toUpperCase()}</div>`;
 
-      // Create small card backs for opponent
-      let cardsHtml = '<div class="opponent-cards">';
-      const showCards = Math.min(opp.cardCount, 7);
       const oppDeckTheme = opp.deckTheme || 'default';
       const oppThemeClass = oppDeckTheme === 'onepiece' ? 'theme-onepiece' : '';
-      for (let c = 0; c < showCards; c++) {
-        cardsHtml += `<div class="card-mini card-back-mini ${oppThemeClass}"></div>`;
+
+      // 2v2 Mode: Show partner cards FACE-UP so teammates can strategize together!
+      let cardsHtml = '';
+      if (isTeammate && opp.cards && opp.cards.length > 0) {
+        cardsHtml = '<div class="teammate-hand-preview" title="Cartas do seu parceiro">';
+        for (let c = 0; c < opp.cards.length; c++) {
+          const miniCardEl = createCardElement(opp.cards[c], true, false, oppDeckTheme);
+          cardsHtml += miniCardEl.outerHTML;
+        }
+        cardsHtml += '</div>';
+      } else {
+        cardsHtml = '<div class="opponent-cards">';
+        const showCards = Math.min(opp.cardCount, 7);
+        for (let c = 0; c < showCards; c++) {
+          cardsHtml += `<div class="card-mini card-back-mini ${oppThemeClass}"></div>`;
+        }
+        if (opp.cardCount > 7) {
+          cardsHtml += `<span class="more-cards">+${opp.cardCount - 7}</span>`;
+        }
+        cardsHtml += '</div>';
       }
-      if (opp.cardCount > 7) {
-        cardsHtml += `<span class="more-cards">+${opp.cardCount - 7}</span>`;
-      }
-      cardsHtml += '</div>';
 
       const unoBadge = opp.hasCalledUno && opp.cardCount <= 2
         ? '<span class="opponent-uno-badge">UNO!</span>'
         : (isVulnerable ? '<span class="opponent-uno-alert" title="Clique para contestar!">🚨 SEM UNO!</span>' : '');
+
+      const teammateBadge = isTeammate
+        ? `<span class="teammate-partner-badge">🤝 SEU PARCEIRO (TIME ${opp.teamId})</span>`
+        : (opp.teamId ? `<span class="teammate-partner-badge" style="background: #DC2626;">TIME ${opp.teamId}</span>` : '');
 
       el.innerHTML = `
         <div class="opponent-avatar-wrap">
@@ -764,13 +1069,13 @@ export class GameManager {
           ${unoBadge}
         </div>
         <div class="opponent-info">
+          ${teammateBadge}
           <span class="opponent-name">${opp.name} ${opp.isBot ? '🤖' : ''}</span>
           <span class="opponent-count">${opp.cardCount} cartas</span>
         </div>
         ${cardsHtml}
       `;
 
-      // If vulnerable, clicking on opponent slot directly challenges them!
       if (isVulnerable) {
         el.style.cursor = 'pointer';
         el.addEventListener('click', () => {
@@ -806,6 +1111,27 @@ export class GameManager {
 
     const count = cards.length;
     if (count === 0) return;
+
+    // Hand Sorting according to user selection
+    if (this.handSortMode === 'color') {
+      const colorOrder = { red: 0, blue: 1, green: 2, yellow: 3, wild: 4 };
+      cards.sort((a, b) => {
+        const colDiff = (colorOrder[a.color] ?? 5) - (colorOrder[b.color] ?? 5);
+        if (colDiff !== 0) return colDiff;
+        return String(a.value).localeCompare(String(b.value));
+      });
+    } else if (this.handSortMode === 'value') {
+      const valueOrder = {
+        '0': 0, '1': 1, '2': 2, '3': 3, '4': 4, '5': 5, '6': 6, '7': 7, '8': 8, '9': 9,
+        'skip': 10, 'reverse': 11, 'draw2': 12, 'wild': 13, 'wild_draw4': 14
+      };
+      cards.sort((a, b) => {
+        const valA = valueOrder[a.value] ?? 20;
+        const valB = valueOrder[b.value] ?? 20;
+        if (valA !== valB) return valA - valB;
+        return String(a.color).localeCompare(String(b.color));
+      });
+    }
 
     // Prune any selected IDs that are no longer in player's hand
     this.selectedCardOrder = this.selectedCardOrder.filter(id => cards.some(c => c.id === id));
@@ -848,7 +1174,10 @@ export class GameManager {
       const valueGroupCanStartStack = hasDuplicates && sameValueCards.some(c => this.canPlayLocally(c, topCard, state.currentColor, state.stackActive));
       const matchesActiveStack = isStackInProgress && (card.value === currentStackValue);
 
-      const isInteractive = isMyTurn && (directPlayable || matchesActiveStack || valueGroupCanStartStack);
+      // In Jump-In mode, identical cards are also interactive out of turn
+      const isJumpInCard = !isMyTurn && state.houseRules?.jumpIn && topCard && topCard.color !== 'wild' && (card.color === topCard.color && card.value === topCard.value && card.color !== 'wild');
+
+      const isInteractive = (isMyTurn && (directPlayable || matchesActiveStack || valueGroupCanStartStack)) || isJumpInCard;
 
       const orderIndex = this.selectedCardOrder.indexOf(card.id);
       const isSelected = orderIndex !== -1;
@@ -879,6 +1208,15 @@ export class GameManager {
 
         if (!directPlayable && (matchesActiveStack || valueGroupCanStartStack)) {
           cardEl.classList.add('stack-bridge-unlocked');
+        }
+
+        if (isJumpInCard) {
+          cardEl.style.boxShadow = '0 0 20px rgba(239, 68, 68, 0.9)';
+          const jumpBadge = document.createElement('span');
+          jumpBadge.className = 'new-card-badge';
+          jumpBadge.style.background = '#EF4444';
+          jumpBadge.textContent = '⚡ CORTE';
+          cardEl.appendChild(jumpBadge);
         }
 
         if (hasDuplicates) {
@@ -945,7 +1283,6 @@ export class GameManager {
           startY = e.clientY;
           cancelLongPress();
 
-          // Only listen for long-press if it's the player's turn and can be stacked/played
           if (isMyTurn && (hasDuplicates || matchesActiveStack)) {
             longPressTimer = setTimeout(() => {
               isLongPressTriggered = true;
@@ -973,7 +1310,6 @@ export class GameManager {
         // --- Click / Tap Handler ---
         const onCardAction = (e) => {
           if (isLongPressTriggered) {
-            // Already handled by long press
             isLongPressTriggered = false;
             if (e) { e.preventDefault(); e.stopPropagation(); }
             return;
@@ -987,7 +1323,15 @@ export class GameManager {
           }
           lastCardAction = now;
 
-          // Check if user tapped the bottom area of the card (user requested: "clicar na parte inferior da carta pra selecionar ela pra empilhar")
+          // Out-of-turn Jump-In click
+          if (isJumpInCard && !isMyTurn) {
+            this.room.send('jump_in', { cardId: card.id });
+            this.soundManager.playJumpInSound();
+            this.triggerScreenShake();
+            return;
+          }
+
+          // Check if user tapped the bottom area of the card
           if (e && e.clientY && hasDuplicates && this.selectedCardOrder.length === 0) {
             const rect = cardEl.getBoundingClientRect();
             const isBottomZone = (e.clientY - rect.top) >= (rect.height * 0.58);
@@ -1065,7 +1409,6 @@ export class GameManager {
       const firstCard = allCards.find(c => c.id === this.selectedCardOrder[0]);
 
       if (firstCard && firstCard.value === card.value) {
-        // Same value: toggle in/out of the stack!
         const existingIdx = this.selectedCardOrder.indexOf(card.id);
         if (existingIdx !== -1) {
           this.selectedCardOrder.splice(existingIdx, 1);
@@ -1078,10 +1421,8 @@ export class GameManager {
         this.renderHand(localPlayer, isMyTurn, state, topCard);
         return;
       } else {
-        // Clicked a card with a different value -> cancel active stack
         this.selectedCardOrder = [];
         this.updateStackPlayBar();
-        // If this new card is playable, play it immediately as a single card!
         if (directPlayable) {
           this.playCard(card);
           return;
@@ -1092,19 +1433,16 @@ export class GameManager {
       }
     }
 
-    // --- Single Card Play (Stack mode is NOT active) ---
-    // If the card is directly playable, play it immediately as a single card!
-    // Even if duplicates exist, single tap plays ONE card without forcing stack mode!
+    // Single Card Play
     if (directPlayable) {
       this.playCard(card);
       return;
     }
 
-    // If it's not directly playable, but belongs to a same-value duplicate group that can be stacked:
+    // Bridge stack mode
     const sameValueCards = allCards.filter(c => c.value === card.value && c.color !== 'wild');
     const canBridge = sameValueCards.some(c => this.canPlayLocally(c, topCard, state.currentColor, state.stackActive));
     if (canBridge) {
-      // Enter stack mode on this card so user can pick the bridging card
       this.selectedCardOrder = [card.id];
       this.soundManager.playTurnSound();
       this.updateStackPlayBar();
@@ -1148,7 +1486,7 @@ export class GameManager {
       } else {
         btnPlay.disabled = false;
         btnPlay.classList.remove('btn-disabled');
-        // Determine which card will end up on top according to server placement rules
+
         const temp = [...selectedCards];
         const validIdx = temp.findIndex(c => this.canPlayLocally(c, topCard, state.currentColor, state.stackActive));
         if (validIdx > 0) {
@@ -1208,7 +1546,7 @@ export class GameManager {
       return;
     }
 
-    // Trigger smooth 3D flight animation for local player card(s)
+    // 3D flight animation
     const cardEl = this.container.querySelector(`.hand .card[data-id="${cardIds[0]}"]`);
     const startRect = cardEl ? cardEl.getBoundingClientRect() : null;
     if (startRect && firstCard) {

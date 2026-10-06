@@ -62,6 +62,9 @@ class UserDatabase {
         equippedDeck: 'default',
         gamesPlayed: 0,
         gamesWon: 0,
+        cardsPlayed: 0,
+        biggestStack: 0,
+        unoCalls: 0,
         createdAt: now,
         updatedAt: now,
       };
@@ -138,7 +141,7 @@ class UserDatabase {
     return false;
   }
 
-  recordGameStats(userId, isWinner, coinsEarned) {
+  recordGameStats(userId, isWinner, coinsEarned, { cardsPlayed = 0, biggestStack = 0, unoCalls = 0 } = {}) {
     const user = this.getOrCreateUser(userId);
     if (!user) return;
     user.gamesPlayed = (user.gamesPlayed || 0) + 1;
@@ -148,8 +151,43 @@ class UserDatabase {
     if (coinsEarned > 0) {
       user.coins += coinsEarned;
     }
+    user.cardsPlayed = (user.cardsPlayed || 0) + cardsPlayed;
+    if (biggestStack > (user.biggestStack || 0)) {
+      user.biggestStack = biggestStack;
+    }
+    user.unoCalls = (user.unoCalls || 0) + unoCalls;
     user.updatedAt = new Date().toISOString();
     this.save();
+    return user;
+  }
+
+  getUserProfile(userId) {
+    const user = this.getUser(userId) || this.getOrCreateUser(userId);
+    if (!user) return null;
+
+    const wins = user.gamesWon || 0;
+    const played = user.gamesPlayed || 0;
+    const winRate = played > 0 ? Math.round((wins / played) * 100) : 0;
+    const biggest = user.biggestStack || 1;
+
+    let title = 'Iniciante no UNO';
+    if (biggest >= 4) {
+      title = '🔥 Mestre do Empilhamento';
+    } else if (wins >= 30) {
+      title = '👑 Lenda do +4';
+    } else if (wins >= 15) {
+      title = '⚡ Campeão de Cartas';
+    } else if (wins >= 5) {
+      title = '🃏 Estrategista Ás';
+    } else if (wins >= 1) {
+      title = '🎯 Jogador Promissor';
+    }
+
+    return {
+      ...user,
+      winRate,
+      title
+    };
   }
 }
 

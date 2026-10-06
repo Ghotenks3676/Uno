@@ -17,6 +17,8 @@ export class UnoRoom extends Room {
     this.botUnoTimers = new Map();
     this.botChallengeTimer = null;
     this.turnDrawnCard = null;
+    this.missedTurns = new Map();
+    this.playerStatsMap = new Map();
 
     this.onMessage('play_card', (client, message) => this.handlePlayCard(client, message));
     this.onMessage('draw_card', (client) => this.handleDrawCard(client));
@@ -30,6 +32,10 @@ export class UnoRoom extends Room {
     this.onMessage('remove_bot', (client, message) => this.handleRemoveBot(client, message));
     this.onMessage('start_game', (client) => this.handleStartGame(client));
     this.onMessage('restart_game', (client) => this.handleRestartGame(client));
+    this.onMessage('update_house_rules', (client, message) => this.handleUpdateHouseRules(client, message));
+    this.onMessage('jump_in', (client, message) => this.handleJumpIn(client, message));
+    this.onMessage('swap_hand_seven', (client, message) => this.handleSwapHandSeven(client, message));
+    this.onMessage('send_emote', (client, message) => this.handleSendEmote(client, message));
   }
 
   onJoin(client, options) {
@@ -88,6 +94,117 @@ export class UnoRoom extends Room {
   setMessage(text, type = 'info') {
     this.state.message = text;
     this.state.messageType = type;
+  }
+
+  broadcastAction(text, type = 'info', meta = {}) {
+    this.setMessage(text, type);
+    this.broadcast('game_action_log', {
+      text,
+      type,
+      meta,
+      timestamp: Date.now()
+    });
+  }
+
+  resetAfk(playerId) {
+    const player = this.state.players.get(playerId);
+    if (!player) return;
+    const wasAfk = player.isAfk;
+    this.missedTurns.set(playerId, 0);
+    player.isAfk = false;
+    if (wasAfk) {
+      this.broadcastAction(`👋 ${player.name} voltou ao jogo!`, 'success');
+    }
+  }
+
+  trackPlayerStat(playerId, type, val = 1) {
+    if (!this.playerStatsMap.has(playerId)) {
+      this.playerStatsMap.set(playerId, { cardsPlayed: 0, biggestStack: 0, unoCalls: 0 });
+    }
+    const stats = this.playerStatsMap.get(playerId);
+    if (type === 'cardsPlayed') stats.cardsPlayed += val;
+    if (type === 'biggestStack' && val > stats.biggestStack) stats.biggestStack = val;
+    if (type === 'unoCalls') stats.unoCalls += val;
+  }
+
+  handleUpdateHouseRules(client, message) {
+    const playerId = this.getPlayerIdBySession(client.sessionId);
+    if (playerId !== this.state.hostId) return;
+    if (this.state.phase !== 'lobby') return;
+
+    if (message?.rules) {
+      const r = message.rules;
+      if (typeof r.jumpIn === 'boolean') this.state.houseRules.jumpIn = r.jumpIn;
+      if (typeof r.sevenZero === 'boolean') this.state.houseRules.sevenZero = r.sevenZero;
+      if (typeof r.draw4Challenge === 'boolean') this.state.houseRules.draw4Challenge = r.draw4Challenge;
+      if (typeof r.blitzTimer === 'boolean') this.state.houseRules.blitzTimer = r.blitzTimer;
+      if (typeof r.teamMode === 'boolean') this.state.houseRules.teamMode = r.teamMode;
+
+      this.broadcastAction('⚙️ Regras da sala atualizadas pelo anfitrião!', 'info');
+    }
+  }
+
+  handleJumpIn(client, message) {
+    if (this.state.phase !== 'playing') return;
+    const playerId = this.getPlayerIdBySession(client.sessionId);
+    const player = this.state.players.get(playerId);
+    if (!player) return;
+
+    const cardId = message?.cardId;
+    if (!cardId) return;
+
+    const result = this.game.jumpIn(playerId, cardId);
+    if (result.success) {
+      this.resetAfk(playerId);
+      this.trackPlayerStat(playerId, 'cardsPlayed', 1);
+      const card = result.card;
+      this.broadcastAction(`⚡ ${player.name} CORTOU a jogada com ${card.value === 'wild' ? 'Coringa' : card.value}!`, 'warning', {
+        type: 'jump_in',
+        playerId,
+        card
+      });
+
+      this.broadcast('card_played', {
+        playerId,
+        card: { id: card.id, color: card.color, value: card.value },
+        cards: [card],
+        deckTheme: player.deckTheme || 'default'
+      });
+      this.broadcast('jump_in_alert', { playerId, playerName: player.name });
+
+      this.afterTurn();
+    }
+  }
+
+  handleSwapHandSeven(client, message) {
+    if (this.state.phase !== 'playing') return;
+    const playerId = this.getPlayerIdBySession(client.sessionId);
+    const targetId = message?.targetId;
+    if (!targetId || targetId === playerId) return;
+
+    const p1 = this.state.players.get(playerId);
+    const p2 = this.state.players.get(targetId);
+    if (!p1 || !p2) return;
+
+    const success = this.game.swapHands(playerId, targetId);
+    if (success) {
+      this.resetAfk(playerId);
+      this.broadcastAction(`🔄 ${p1.name} trocou de mão com ${p2.name}!`, 'warning');
+      this.broadcast('hand_swapped', { player1Id: playerId, player2Id: targetId });
+    }
+  }
+
+  handleSendEmote(client, message) {
+    const playerId = this.getPlayerIdBySession(client.sessionId);
+    const player = this.state.players.get(playerId);
+    if (!player || !message?.emote) return;
+
+    this.resetAfk(playerId);
+    this.broadcast('player_emote', {
+      playerId,
+      playerName: player.name,
+      emote: message.emote
+    });
   }
 
   getPlayerIdBySession(sessionId) {
@@ -217,6 +334,8 @@ export class UnoRoom extends Room {
       const player = this.state.players.get(playerId);
       const card = result.card;
 
+      this.resetAfk(playerId);
+
       // Reset UNO status if player has more than 1 card
       if (player.cardCount > 1) {
         player.hasCalledUno = false;
@@ -224,6 +343,9 @@ export class UnoRoom extends Room {
 
       // Build message based on card type
       const count = result.cards ? result.cards.length : 1;
+      this.trackPlayerStat(playerId, 'cardsPlayed', count);
+      this.trackPlayerStat(playerId, 'biggestStack', count);
+
       let msg = count > 1 ? `${player.name} jogou ${count} cartas empilhadas!` : `${player.name} jogou uma carta!`;
       if (card.value === 'skip') msg = `${player.name} pulou o próximo jogador! ⊘`;
       else if (card.value === 'reverse') msg = `${player.name} inverteu a direção! ⟲`;
@@ -231,7 +353,12 @@ export class UnoRoom extends Room {
       else if (card.value === 'wild_draw4') msg = `${player.name} jogou +4! (${this.state.stackCount} no total) 🔥`;
       else if (card.value === 'wild') msg = `${player.name} mudou a cor!`;
 
-      this.setMessage(msg, 'info');
+      this.broadcastAction(msg, 'info', {
+        type: 'card_played',
+        playerId,
+        card: { id: card.id, color: card.color, value: card.value },
+        count
+      });
 
       // Broadcast card played event to all
       this.broadcast('card_played', {
@@ -241,6 +368,44 @@ export class UnoRoom extends Room {
         chosenColor: message.chosenColor,
         deckTheme: player.deckTheme || 'default'
       });
+
+      // Check 7-0 handling
+      if (result.requiresSevenSwap) {
+        if (player.isBot) {
+          // Bot picks opponent with fewest cards
+          let bestTarget = null;
+          let minCards = 999;
+          this.state.playerOrder.forEach(id => {
+            if (id !== playerId) {
+              const p = this.state.players.get(id);
+              if (p && p.cardCount < minCards) {
+                minCards = p.cardCount;
+                bestTarget = p;
+              }
+            }
+          });
+          if (bestTarget) {
+            this.game.swapHands(playerId, bestTarget.id);
+            this.broadcastAction(`🔄 ${player.name} trocou de mão com ${bestTarget.name}!`, 'warning');
+            this.broadcast('hand_swapped', { player1Id: playerId, player2Id: bestTarget.id });
+          }
+        } else {
+          // Prompt human player to pick swap target
+          const swapTargets = [];
+          this.state.playerOrder.forEach(id => {
+            if (id !== playerId) {
+              const p = this.state.players.get(id);
+              if (p) swapTargets.push({ id: p.id, name: p.name, cardCount: p.cardCount });
+            }
+          });
+          client.send('choose_swap_target', { targets: swapTargets });
+        }
+      }
+
+      if (result.didRotateZero) {
+        this.broadcastAction('🌀 O 0 fez todas as mãos da mesa rodarem!', 'warning');
+        this.broadcast('hands_rotated', {});
+      }
 
       // If human player just reached 1 card and has NOT called UNO yet, schedule bot challenge!
       if (!player.isBot && player.cardCount === 1 && !player.hasCalledUno) {
@@ -258,6 +423,8 @@ export class UnoRoom extends Room {
     const currentPlayerId = this.state.playerOrder[this.state.currentPlayerIndex];
     if (playerId !== currentPlayerId) return;
 
+    this.resetAfk(playerId);
+
     // Prevent duplicate draw on same turn
     if (this.turnDrawnCard && this.turnDrawnCard.playerId === playerId) {
       return;
@@ -272,7 +439,7 @@ export class UnoRoom extends Room {
 
     if (drawResult.wasPenalty || drawResult.count > 1) {
       this.turnDrawnCard = null;
-      this.setMessage(`${player.name} comprou ${drawResult.count} cartas acumuladas! 😱`, 'warning');
+      this.broadcastAction(`😱 ${player.name} comprou ${drawResult.count} cartas acumuladas!`, 'warning');
       this.afterTurn();
       return;
     }
@@ -287,7 +454,7 @@ export class UnoRoom extends Room {
       canPlay: canPlayDrawn
     };
 
-    this.setMessage(`${player.name} comprou uma carta.`, 'info');
+    this.broadcastAction(`${player.name} comprou uma carta.`, 'info');
 
     // Notify client specifically about the drawn card
     if (drawnCard) {
@@ -306,10 +473,11 @@ export class UnoRoom extends Room {
 
     if (!this.turnDrawnCard || this.turnDrawnCard.playerId !== playerId) return;
 
+    this.resetAfk(playerId);
     const player = this.state.players.get(playerId);
     this.turnDrawnCard = null;
     this.game.nextTurn();
-    this.setMessage(`${player.name} passou a vez.`, 'info');
+    this.broadcastAction(`${player.name} passou a vez.`, 'info');
     this.afterTurn();
   }
 
@@ -318,8 +486,11 @@ export class UnoRoom extends Room {
     const player = this.state.players.get(playerId);
     if (!player) return;
 
+    this.resetAfk(playerId);
+
     if (player.cardCount <= 2) {
       player.hasCalledUno = true;
+      this.trackPlayerStat(playerId, 'unoCalls', 1);
 
       // Cancel any pending bot challenge against this player
       if (this.botChallengeTimer) {
@@ -331,7 +502,7 @@ export class UnoRoom extends Room {
         this.botUnoTimers.delete(playerId);
       }
 
-      this.setMessage(`${player.name} gritou UNO! 🎉`, 'success');
+      this.broadcastAction(`🎉 ${player.name} gritou UNO!`, 'success');
       this.broadcast('uno_called', { playerId });
     }
   }
@@ -344,6 +515,8 @@ export class UnoRoom extends Room {
     const target = this.state.players.get(targetId);
     const challenger = this.state.players.get(challengerId);
     if (!target || !challenger) return;
+
+    this.resetAfk(challengerId);
 
     if (target.cardCount === 1 && !target.hasCalledUno) {
       // Clear pending bot UNO shout timer if target was a bot
@@ -360,7 +533,7 @@ export class UnoRoom extends Room {
       this.game.forceDrawCards(targetId, 2);
       target.hasCalledUno = false;
 
-      this.setMessage(`🚨 ${challenger.name} desafiou ${target.name}! Penalidade: +2 cartas! 😤`, 'warning');
+      this.broadcastAction(`🚨 ${challenger.name} desafiou ${target.name}! Penalidade: +2 cartas! 😤`, 'warning');
       this.broadcast('uno_penalized', {
         challengerId,
         targetId,
@@ -382,8 +555,13 @@ export class UnoRoom extends Room {
     if (this.state.phase === 'finished') {
       this.stopTurnTimer();
       const winner = this.state.players.get(this.state.winnerId);
-      if (winner) {
-        this.setMessage(`🏆 ${winner.name} venceu a partida! Parabéns!`, 'success');
+      const isTeam = this.state.houseRules?.teamMode;
+      const winningTeam = this.state.winningTeam;
+
+      if (isTeam && winningTeam) {
+        this.broadcastAction(`🏆 A Dupla da Equipe ${winningTeam} Venceu o Jogo! Parabéns! 🎉`, 'success');
+      } else if (winner) {
+        this.broadcastAction(`🏆 ${winner.name} venceu a partida! Parabéns! 🎉`, 'success');
       }
 
       // Record stats and award coins in database for each real player
@@ -393,12 +571,13 @@ export class UnoRoom extends Room {
 
       sortedPlayers.forEach((p, idx) => {
         if (!p.isBot) {
-          const isWinner = p.id === this.state.winnerId;
+          const isWinner = isTeam ? (p.teamId === winningTeam) : (p.id === this.state.winnerId);
           const coinsEarned = isWinner ? 150 : (idx === 1 ? 60 : 25);
-          userDatabase.recordGameStats(p.id, isWinner, coinsEarned);
+          const stats = this.playerStatsMap.get(p.id) || { cardsPlayed: 0, biggestStack: 0, unoCalls: 0 };
+          userDatabase.recordGameStats(p.id, isWinner, coinsEarned, stats);
         }
       });
-
+      this.playerStatsMap.clear();
       return;
     }
 
@@ -408,7 +587,8 @@ export class UnoRoom extends Room {
 
   startTurnTimer() {
     this.stopTurnTimer();
-    this.state.turnTimer = 30;
+    const duration = this.state.houseRules?.blitzTimer ? 15 : 30;
+    this.state.turnTimer = duration;
 
     this.timerInterval = this.clock.setInterval(() => {
       this.state.turnTimer -= 1;
@@ -429,14 +609,26 @@ export class UnoRoom extends Room {
   handleTimeout() {
     const currentPlayerId = this.state.playerOrder[this.state.currentPlayerIndex];
     const player = this.state.players.get(currentPlayerId);
+    if (!player) return;
+
+    // Track missed turns for Anti-AFK
+    const missed = (this.missedTurns.get(currentPlayerId) || 0) + 1;
+    this.missedTurns.set(currentPlayerId, missed);
+
+    if (missed >= 2 && !player.isBot) {
+      player.isAfk = true;
+      this.broadcastAction(`💤 ${player.name} está ausente. O bot assumiu temporariamente!`, 'warning');
+      this.scheduleBotTurn(currentPlayerId);
+      return;
+    }
 
     if (this.turnDrawnCard && this.turnDrawnCard.playerId === currentPlayerId) {
       this.turnDrawnCard = null;
       this.game.nextTurn();
-      this.setMessage(`⏰ Tempo esgotado! ${player.name} passou a vez.`, 'info');
+      this.broadcastAction(`⏰ Tempo esgotado! ${player.name} passou a vez.`, 'info');
     } else {
       this.game.drawCards(currentPlayerId, true);
-      this.setMessage(`⏰ Tempo esgotado! ${player.name} comprou carta(s).`, 'warning');
+      this.broadcastAction(`⏰ Tempo esgotado! ${player.name} comprou carta(s).`, 'warning');
     }
     this.afterTurn();
   }
@@ -477,7 +669,12 @@ export class UnoRoom extends Room {
           player.hasCalledUno = false;
         }
 
-        this.setMessage(msg, 'info');
+        this.broadcastAction(msg, 'info', {
+          type: 'card_played',
+          playerId: botId,
+          card: { id: card.id, color: card.color, value: card.value },
+          count
+        });
         this.broadcast('card_played', {
           playerId: botId,
           card: { id: card.id, color: card.color, value: card.value },
@@ -485,6 +682,32 @@ export class UnoRoom extends Room {
           chosenColor: result.chosenColor,
           deckTheme: player.deckTheme || 'default'
         });
+
+        // Bot 7-0 rule handling
+        if (this.state.houseRules?.sevenZero) {
+          if (card.value === '7') {
+            let bestTarget = null;
+            let minCards = 999;
+            this.state.playerOrder.forEach(id => {
+              if (id !== botId) {
+                const p = this.state.players.get(id);
+                if (p && p.cardCount < minCards) {
+                  minCards = p.cardCount;
+                  bestTarget = p;
+                }
+              }
+            });
+            if (bestTarget) {
+              this.game.swapHands(botId, bestTarget.id);
+              this.broadcastAction(`🔄 ${player.name} trocou de mão com ${bestTarget.name}!`, 'warning');
+              this.broadcast('hand_swapped', { player1Id: botId, player2Id: bestTarget.id });
+            }
+          } else if (card.value === '0') {
+            this.game.rotateHands(this.state.direction);
+            this.broadcastAction('🌀 O 0 fez todas as mãos da mesa rodarem!', 'warning');
+            this.broadcast('hands_rotated', {});
+          }
+        }
 
         // If bot reached 1 card, schedule delayed UNO shout so human players can challenge!
         if (player.cardCount === 1 && !player.hasCalledUno) {
@@ -494,7 +717,7 @@ export class UnoRoom extends Room {
         if (player.cardCount > 1) {
           player.hasCalledUno = false;
         }
-        this.setMessage(`${player.name} comprou carta e passou a vez.`, 'info');
+        this.broadcastAction(`${player.name} comprou carta e passou a vez.`, 'info');
       }
 
       this.afterTurn();

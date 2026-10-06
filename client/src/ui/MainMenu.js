@@ -144,28 +144,105 @@ export class MainMenu {
       });
     }
 
-    // Allow editing username when running outside Discord with smooth 3D modal
+    // Open complete Profile & Stats modal
     const userStrip = this.container.querySelector('#menu-user-strip');
     if (userStrip) {
       userStrip.addEventListener('click', () => {
-        const currentName = this.playerInfo.name || 'Jogador';
-        CustomModal.prompt({
-          title: 'Nome de Jogador',
-          subtitle: 'Escolha como outros jogadores verão você na partida:',
-          defaultValue: currentName,
-          placeholder: 'Digite seu nome...',
-          confirmText: 'Salvar',
-          cancelText: 'Cancelar',
-          maxLength: 20,
-          onConfirm: (newName) => {
-            if (!newName || !newName.trim()) return;
-            this.playerInfo.name = newName.trim();
-            sessionStorage.setItem('uno_user_name', this.playerInfo.name);
-            this.coinManager.syncWithServer(this.playerInfo);
-            this.render();
-          }
-        });
+        this.openProfileModal();
       });
     }
+  }
+
+  async openProfileModal() {
+    let profile = null;
+    try {
+      const res = await fetch(`/api/user/${this.playerInfo.id}/profile`);
+      if (res.ok) {
+        const data = await res.json();
+        profile = data.profile;
+      }
+    } catch (_) {}
+
+    if (!profile) {
+      const wins = parseInt(localStorage.getItem('uno_wins') || '0', 10);
+      const played = parseInt(localStorage.getItem('uno_games') || '0', 10);
+      profile = {
+        name: this.playerInfo.name || 'Jogador',
+        avatar: this.playerInfo.avatar,
+        coins: this.coinManager.getBalance(),
+        gamesPlayed: played,
+        gamesWon: wins,
+        winRate: played > 0 ? Math.round((wins / played) * 100) : 0,
+        biggestStack: 1,
+        cardsPlayed: 0,
+        title: wins >= 5 ? '⚡ Campeão de Cartas' : (wins >= 1 ? '🎯 Jogador Promissor' : 'Iniciante no UNO')
+      };
+    }
+
+    const modal = document.createElement('div');
+    modal.className = 'profile-stats-modal';
+    const initial = (profile.name || 'J').charAt(0).toUpperCase();
+    modal.innerHTML = `
+      <div class="profile-stats-card">
+        ${profile.avatar ? `<img src="${profile.avatar}" class="profile-avatar-lg" alt="Avatar">` : `<div class="profile-avatar-lg placeholder flex-center" style="background:#3B82F6; color:white; font-size:1.8rem; font-weight:900; display:flex; align-items:center; justify-content:center;">${initial}</div>`}
+        <span class="profile-title-tag">${profile.title || 'Iniciante no UNO'}</span>
+        <div class="profile-name-lg">${profile.name}</div>
+        
+        <div class="stats-grid">
+          <div class="stat-box">
+            <span class="stat-box-val">🏆 ${profile.gamesWon || 0}</span>
+            <span class="stat-box-lbl">Vitórias</span>
+          </div>
+          <div class="stat-box">
+            <span class="stat-box-val">🎮 ${profile.gamesPlayed || 0}</span>
+            <span class="stat-box-lbl">Partidas</span>
+          </div>
+          <div class="stat-box">
+            <span class="stat-box-val">📈 ${profile.winRate || 0}%</span>
+            <span class="stat-box-lbl">Taxa Vitória</span>
+          </div>
+          <div class="stat-box">
+            <span class="stat-box-val">⚡ ${profile.biggestStack || 1}x</span>
+            <span class="stat-box-lbl">Maior Combo</span>
+          </div>
+          <div class="stat-box">
+            <span class="stat-box-val">🃏 ${profile.cardsPlayed || 0}</span>
+            <span class="stat-box-lbl">Cartas Jogadas</span>
+          </div>
+          <div class="stat-box">
+            <span class="stat-box-val">🪙 ${profile.coins || 0}</span>
+            <span class="stat-box-lbl">Moedas</span>
+          </div>
+        </div>
+
+        <div style="display:flex; gap:0.6rem; width:100%; margin-top:0.4rem;">
+          <button id="btn-edit-profile-name" class="btn-uno-blue" style="flex:1; padding:0.65rem 0.5rem; font-size:0.9rem;">✏️ Nome</button>
+          <button id="btn-close-profile" class="btn-uno-green" style="flex:1; padding:0.65rem 0.5rem; font-size:0.9rem;">Fechar</button>
+        </div>
+      </div>
+    `;
+    document.body.appendChild(modal);
+
+    modal.querySelector('#btn-close-profile').addEventListener('click', () => modal.remove());
+    modal.addEventListener('click', (e) => { if (e.target === modal) modal.remove(); });
+
+    modal.querySelector('#btn-edit-profile-name').addEventListener('click', () => {
+      modal.remove();
+      CustomModal.prompt({
+        title: 'Nome de Jogador',
+        subtitle: 'Escolha como outros jogadores verão você:',
+        defaultValue: this.playerInfo.name,
+        confirmText: 'Salvar',
+        cancelText: 'Cancelar',
+        maxLength: 20,
+        onConfirm: (newName) => {
+          if (!newName || !newName.trim()) return;
+          this.playerInfo.name = newName.trim();
+          sessionStorage.setItem('uno_user_name', this.playerInfo.name);
+          this.coinManager.syncWithServer(this.playerInfo);
+          this.render();
+        }
+      });
+    });
   }
 }

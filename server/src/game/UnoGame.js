@@ -21,9 +21,16 @@ export class UnoGame {
     this.deck.initialize();
 
     // Deal 7 cards to each player
-    this.state.playerOrder.forEach(playerId => {
+    this.state.playerOrder.forEach((playerId, index) => {
       const player = this.state.players.get(playerId);
       if (!player) return;
+
+      if (this.state.houseRules?.teamMode) {
+        player.teamId = (index % 2 === 0) ? 'A' : 'B';
+      } else {
+        player.teamId = '';
+      }
+      player.isAfk = false;
 
       player.cards.clear();
       const drawn = this.deck.draw(7);
@@ -215,12 +222,27 @@ export class UnoGame {
     if (player.cardCount === 0) {
       this.state.phase = 'finished';
       this.state.winnerId = playerId;
+      if (this.state.houseRules?.teamMode && player.teamId) {
+        this.state.winningTeam = player.teamId;
+      }
       this.calculateScores();
       return {
         success: true,
         cards: cardsToPlay.map(c => ({ id: c.id, color: c.color, value: c.value, deckTheme: playerTheme })),
         card: { id: lastCard.id, color: lastCard.color, value: lastCard.value, deckTheme: playerTheme }
       };
+    }
+
+    // Check 7-0 rule
+    let requiresSevenSwap = false;
+    let didRotateZero = false;
+    if (this.state.houseRules?.sevenZero) {
+      if (lastCard.value === '7') {
+        requiresSevenSwap = true;
+      } else if (lastCard.value === '0') {
+        this.rotateHands(this.state.direction);
+        didRotateZero = true;
+      }
     }
 
     // Move to next turn with skips if any
@@ -235,8 +257,137 @@ export class UnoGame {
 
     return {
       success: true,
+      requiresSevenSwap,
+      didRotateZero,
       cards: cardsToPlay.map(c => ({ id: c.id, color: c.color, value: c.value, deckTheme: playerTheme })),
       card: { id: lastCard.id, color: lastCard.color, value: lastCard.value, deckTheme: playerTheme }
+    };
+  }
+
+  /**
+   * Swap hands between two players (Rule 7)
+   */
+  swapHands(player1Id, player2Id) {
+    const p1 = this.state.players.get(player1Id);
+    const p2 = this.state.players.get(player2Id);
+    if (!p1 || !p2) return false;
+
+    const p1Cards = p1.cards.toArray();
+    const p2Cards = p2.cards.toArray();
+
+    p1.cards.clear();
+    p2Cards.forEach(c => p1.cards.push(this.createCardSchema(c)));
+    p1.cardCount = p1.cards.length;
+
+    p2.cards.clear();
+    p1Cards.forEach(c => p2.cards.push(this.createCardSchema(c)));
+    p2.cardCount = p2.cards.length;
+
+    // Check if swap resulted in win
+    if (p1.cardCount === 0 || p2.cardCount === 0) {
+      this.state.phase = 'finished';
+      this.state.winnerId = p1.cardCount === 0 ? player1Id : player2Id;
+      const winner = this.state.players.get(this.state.winnerId);
+      if (this.state.houseRules?.teamMode && winner?.teamId) {
+        this.state.winningTeam = winner.teamId;
+      }
+      this.calculateScores();
+    }
+
+    return true;
+  }
+
+  /**
+   * Rotate all player hands in the current direction (Rule 0)
+   */
+  rotateHands(direction = 1) {
+    const order = this.state.playerOrder.toArray ? this.state.playerOrder.toArray() : [...this.state.playerOrder];
+    if (order.length <= 1) return;
+
+    const handSnapshots = order.map(id => {
+      const p = this.state.players.get(id);
+      return p ? p.cards.toArray() : [];
+    });
+
+    const n = order.length;
+    for (let i = 0; i < n; i++) {
+      const fromIdx = direction === 1 ? (i - 1 + n) % n : (i + 1) % n;
+      const targetPlayer = this.state.players.get(order[i]);
+      if (targetPlayer) {
+        targetPlayer.cards.clear();
+        handSnapshots[fromIdx].forEach(c => targetPlayer.cards.push(this.createCardSchema(c)));
+        targetPlayer.cardCount = targetPlayer.cards.length;
+      }
+    }
+  }
+
+  /**
+   * Jump-In (Corte): Play an identical card out of turn
+   */
+  jumpIn(playerId, cardId) {
+    if (!this.state.houseRules?.jumpIn) return { success: false, error: 'Regra de corte desativada' };
+    if (this.state.phase !== 'playing') return { success: false, error: 'Partida não está ativa' };
+
+    const topCard = this.getTopCard();
+    if (!topCard) return { success: false, error: 'Mesa vazia' };
+
+    const player = this.state.players.get(playerId);
+    if (!player) return { success: false, error: 'Jogador inválido' };
+
+    let cardIdx = -1;
+    for (let i = 0; i < player.cards.length; i++) {
+      if (player.cards[i].id === cardId) {
+        cardIdx = i;
+        break;
+      }
+    }
+    if (cardIdx === -1) return { success: false, error: 'Carta não encontrada na mão' };
+    const card = player.cards[cardIdx];
+
+    // Must be EXACT same color AND value as top card
+    if (card.color !== topCard.color || card.value !== topCard.value) {
+      return { success: false, error: 'Para cortar, a carta deve ter a mesma cor e o mesmo valor!' };
+    }
+
+    // Remove from player hand
+    player.cards.splice(cardIdx, 1);
+    player.cardCount = player.cards.length;
+
+    // Add to discard pile
+    const playerTheme = player.deckTheme || 'default';
+    const discardCard = this.createCardSchema({ id: card.id, color: card.color, value: card.value }, playerTheme);
+    this.state.discardPile.push(discardCard);
+
+    // Apply special card effects
+    if (card.value === 'reverse') {
+      this.state.direction *= -1;
+    } else if (card.value === 'draw2') {
+      this.state.stackCount += 2;
+      this.state.stackActive = true;
+    }
+
+    // Turn jumps immediately to the NEXT player after the cutter!
+    const cutterIdx = this.state.playerOrder.indexOf(playerId);
+    if (cutterIdx !== -1) {
+      let step = this.state.direction;
+      let next = (cutterIdx + step) % this.state.playerOrder.length;
+      while (next < 0) next += this.state.playerOrder.length;
+      this.state.currentPlayerIndex = next;
+    }
+
+    // Check for win
+    if (player.cardCount === 0) {
+      this.state.phase = 'finished';
+      this.state.winnerId = playerId;
+      if (this.state.houseRules?.teamMode && player.teamId) {
+        this.state.winningTeam = player.teamId;
+      }
+      this.calculateScores();
+    }
+
+    return {
+      success: true,
+      card: { id: card.id, color: card.color, value: card.value, deckTheme: playerTheme }
     };
   }
 

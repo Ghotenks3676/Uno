@@ -30,6 +30,8 @@ export class PlayerSchema extends Schema {
     this.score = 0;
     this.botDifficulty = 'medium';
     this.deckTheme = 'default';
+    this.teamId = '';
+    this.isAfk = false;
   }
 }
 type('string')(PlayerSchema.prototype, 'id');
@@ -45,6 +47,24 @@ type('boolean')(PlayerSchema.prototype, 'isConnected');
 type('number')(PlayerSchema.prototype, 'score');
 type('string')(PlayerSchema.prototype, 'botDifficulty');
 type('string')(PlayerSchema.prototype, 'deckTheme');
+type('string')(PlayerSchema.prototype, 'teamId');
+type('boolean')(PlayerSchema.prototype, 'isAfk');
+
+export class HouseRulesSchema extends Schema {
+  constructor() {
+    super();
+    this.jumpIn = true;
+    this.sevenZero = false;
+    this.draw4Challenge = false;
+    this.blitzTimer = false;
+    this.teamMode = false;
+  }
+}
+type('boolean')(HouseRulesSchema.prototype, 'jumpIn');
+type('boolean')(HouseRulesSchema.prototype, 'sevenZero');
+type('boolean')(HouseRulesSchema.prototype, 'draw4Challenge');
+type('boolean')(HouseRulesSchema.prototype, 'blitzTimer');
+type('boolean')(HouseRulesSchema.prototype, 'teamMode');
 
 export class GameStateSchema extends Schema {
   constructor() {
@@ -59,6 +79,7 @@ export class GameStateSchema extends Schema {
     this.currentColor = '';
     this.turnTimer = 30;
     this.winnerId = '';
+    this.winningTeam = '';
     this.stackCount = 0;
     this.stackActive = false;
     this.hostId = '';
@@ -66,6 +87,7 @@ export class GameStateSchema extends Schema {
     this.maxPlayers = 8;
     this.message = '';
     this.messageType = 'info';
+    this.houseRules = new HouseRulesSchema();
   }
 }
 type('string')(GameStateSchema.prototype, 'phase');
@@ -78,6 +100,7 @@ type('number')(GameStateSchema.prototype, 'drawPileCount');
 type('string')(GameStateSchema.prototype, 'currentColor');
 type('number')(GameStateSchema.prototype, 'turnTimer');
 type('string')(GameStateSchema.prototype, 'winnerId');
+type('string')(GameStateSchema.prototype, 'winningTeam');
 type('number')(GameStateSchema.prototype, 'stackCount');
 type('boolean')(GameStateSchema.prototype, 'stackActive');
 type('string')(GameStateSchema.prototype, 'hostId');
@@ -85,3 +108,4 @@ type('string')(GameStateSchema.prototype, 'roomCode');
 type('number')(GameStateSchema.prototype, 'maxPlayers');
 type('string')(GameStateSchema.prototype, 'message');
 type('string')(GameStateSchema.prototype, 'messageType');
+type(HouseRulesSchema)(GameStateSchema.prototype, 'houseRules');

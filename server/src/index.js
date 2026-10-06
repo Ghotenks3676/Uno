@@ -147,6 +147,16 @@ app.get('/api/user/:userId', (req, res) => {
   }
 });
 
+app.get('/api/user/:userId/profile', (req, res) => {
+  try {
+    const profile = userDatabase.getUserProfile(req.params.userId);
+    if (!profile) return res.status(404).json({ error: 'Usuário não encontrado' });
+    res.json({ success: true, profile });
+  } catch (err) {
+    res.status(500).json({ error: 'Erro no servidor' });
+  }
+});
+
 app.post('/api/user/purchase', (req, res) => {
   try {
     const { userId, deckId, price } = req.body;

@@ -802,4 +802,212 @@
   }
 }
 
+/* =========================================================
+   House Rules & Profile Stats Modals
+   ========================================================= */
+
+/* House Rules Button & Tags in Lobby */
+.lobby-rules-btn {
+  background: #F3E7CF;
+  border: 1.5px solid #E6D5B8;
+  border-radius: 16px;
+  padding: 0.5rem 1rem;
+  font-weight: 800;
+  font-size: 0.88rem;
+  color: #5C4328;
+  cursor: pointer;
+  box-shadow: 0 3px 8px rgba(0, 0, 0, 0.15);
+  transition: transform 0.15s, background 0.15s;
+  font-family: var(--font-main);
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.4rem;
+}
+
+.lobby-rules-btn:hover {
+  background: #EBDCBD;
+  transform: translateY(-1px);
+}
+
+.lobby-active-rules-tags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.35rem;
+  justify-content: center;
+}
+
+.rule-tag {
+  background: #E8D9BD;
+  color: #4A3520;
+  font-size: 0.68rem;
+  font-weight: 800;
+  padding: 2px 7px;
+  border-radius: 8px;
+}
+
+/* House Rules Modal */
+.rules-modal-overlay {
+  position: fixed;
+  top: 0;
+  left: 0;
+  width: 100vw;
+  height: 100vh;
+  background: rgba(0, 0, 0, 0.72);
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
+  z-index: 250;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.rules-modal-card {
+  background: #FDF5E6;
+  border: 2.5px solid #EBD9BE;
+  border-radius: 26px;
+  padding: 1.5rem;
+  width: min(92vw, 420px);
+  display: flex;
+  flex-direction: column;
+  gap: 0.9rem;
+  box-shadow: 0 20px 50px rgba(0, 0, 0, 0.5);
+  font-family: var(--font-main);
+  animation: bounce-in 0.3s cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.rules-modal-title {
+  font-size: 1.25rem;
+  font-weight: 900;
+  color: #3D2D1D;
+  text-align: center;
+}
+
+.rule-toggle-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  background: #F3E7CF;
+  border: 1.5px solid #E6D5B8;
+  border-radius: 14px;
+  padding: 0.6rem 0.85rem;
+  cursor: pointer;
+  transition: background 0.15s;
+}
+
+.rule-toggle-row:hover {
+  background: #EBDCBD;
+}
+
+.rule-toggle-info {
+  display: flex;
+  flex-direction: column;
+  text-align: left;
+}
+
+.rule-name {
+  font-weight: 800;
+  font-size: 0.88rem;
+  color: #3D2D1D;
+}
+
+.rule-desc {
+  font-size: 0.72rem;
+  color: #8C7760;
+}
+
+.rule-checkbox {
+  width: 20px;
+  height: 20px;
+  accent-color: #63C736;
+  cursor: pointer;
+}
+
+/* Player Stats Profile Modal */
+.profile-stats-modal {
+  position: fixed;
+  top: 0;
+  left: 0;
+  width: 100vw;
+  height: 100vh;
+  background: rgba(0, 0, 0, 0.75);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+  z-index: 300;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.profile-stats-card {
+  background: #FDF5E6;
+  border: 2.5px solid #EBD9BE;
+  border-radius: 28px;
+  padding: 1.8rem 1.4rem 1.4rem 1.4rem;
+  width: min(92vw, 380px);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.9rem;
+  box-shadow: 0 20px 50px rgba(0, 0, 0, 0.55);
+  font-family: var(--font-main);
+  animation: bounce-in 0.3s cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.profile-avatar-lg {
+  width: 72px;
+  height: 72px;
+  border-radius: 50%;
+  border: 3.5px solid #FFC72C;
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.3);
+  object-fit: cover;
+}
+
+.profile-name-lg {
+  font-weight: 900;
+  font-size: 1.15rem;
+  color: #3D2D1D;
+}
+
+.profile-title-tag {
+  background: linear-gradient(135deg, #FFC72C, #FF8C00);
+  color: #120900;
+  font-weight: 900;
+  font-size: 0.75rem;
+  padding: 3px 12px;
+  border-radius: 12px;
+  border: 1.5px solid #FFFFFF;
+  margin-top: -6px;
+}
+
+.stats-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 0.55rem;
+  width: 100%;
+}
+
+.stat-box {
+  background: #F3E7CF;
+  border: 1.5px solid #E6D5B8;
+  border-radius: 14px;
+  padding: 0.55rem 0.4rem;
+  text-align: center;
+  display: flex;
+  flex-direction: column;
+}
+
+.stat-box-val {
+  font-size: 1.2rem;
+  font-weight: 900;
+  color: #3D2D1D;
+}
+
+.stat-box-lbl {
+  font-size: 0.65rem;
+  color: #8C7760;
+  font-weight: 700;
+}
+
 

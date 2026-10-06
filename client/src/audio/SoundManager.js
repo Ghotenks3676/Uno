@@ -22,6 +22,9 @@ export class SoundManager {
 
         this.themeId = 'default';
         this.masterVolume = 0.35;
+        this.bgmPlaying = false;
+        this.bgmInterval = null;
+        this.isBgmMuted = localStorage.getItem('uno_bgm_muted') === 'true';
         SoundManager.instance = this;
     }
 
@@ -599,5 +602,121 @@ export class SoundManager {
             osc.start(now + idx * 0.08);
             osc.stop(now + idx * 0.08 + 0.2);
         });
+    }
+
+    playEmotePopSound() {
+        this._ensureContext();
+        if (!this.ctx) return;
+        const now = this.ctx.currentTime;
+        const osc = this.ctx.createOscillator();
+        osc.type = 'sine';
+        osc.frequency.setValueAtTime(420, now);
+        osc.frequency.exponentialRampToValueAtTime(900, now + 0.12);
+        const gain = this._createGain(0.35);
+        gain.gain.exponentialRampToValueAtTime(0.001, now + 0.14);
+        osc.connect(gain);
+        gain.connect(this.ctx.destination);
+        osc.start(now);
+        osc.stop(now + 0.14);
+    }
+
+    playComboSound(level = 2) {
+        this._ensureContext();
+        if (!this.ctx) return;
+        const now = this.ctx.currentTime;
+        const freqs = level >= 3 ? [440, 554.37, 659.25, 880] : [523.25, 659.25, 783.99];
+        freqs.forEach((f, idx) => {
+            const osc = this.ctx.createOscillator();
+            osc.type = 'triangle';
+            osc.frequency.setValueAtTime(f, now + idx * 0.08);
+            const gain = this._createGain(0.4);
+            gain.gain.setValueAtTime(0.4 * this.masterVolume, now + idx * 0.08);
+            gain.gain.exponentialRampToValueAtTime(0.001, now + idx * 0.08 + 0.32);
+            osc.connect(gain);
+            gain.connect(this.ctx.destination);
+            osc.start(now + idx * 0.08);
+            osc.stop(now + idx * 0.08 + 0.32);
+        });
+    }
+
+    playJumpInSound() {
+        this._ensureContext();
+        if (!this.ctx) return;
+        const now = this.ctx.currentTime;
+        const osc = this.ctx.createOscillator();
+        osc.type = 'sawtooth';
+        osc.frequency.setValueAtTime(280, now);
+        osc.frequency.exponentialRampToValueAtTime(1100, now + 0.18);
+        const filter = this._createFilter('bandpass', 850, 2);
+        const gain = this._createGain(0.45);
+        gain.gain.exponentialRampToValueAtTime(0.001, now + 0.22);
+        osc.connect(filter);
+        filter.connect(gain);
+        gain.connect(this.ctx.destination);
+        osc.start(now);
+        osc.stop(now + 0.22);
+    }
+
+    startBgm() {
+        if (this.bgmPlaying || this.isBgmMuted) return;
+        this._ensureContext();
+        if (!this.ctx) return;
+        this.bgmPlaying = true;
+
+        const chords = [
+            [261.63, 329.63, 392.00, 523.25], // C major 7
+            [220.00, 261.63, 329.63, 440.00], // A minor 7
+            [174.61, 220.00, 261.63, 349.23], // F major 7
+            [196.00, 246.94, 293.66, 392.00]  // G 7
+        ];
+        let step = 0;
+
+        const playChord = () => {
+            if (!this.bgmPlaying || !this.ctx || this.isBgmMuted) return;
+            const now = this.ctx.currentTime;
+            const chord = chords[step % chords.length];
+            step++;
+
+            chord.forEach(freq => {
+                const osc = this.ctx.createOscillator();
+                osc.type = 'triangle';
+                osc.frequency.setValueAtTime(freq, now);
+
+                const filter = this._createFilter('lowpass', 600, 1.0);
+                const gain = this.ctx.createGain();
+                gain.gain.setValueAtTime(0.0001, now);
+                gain.gain.linearRampToValueAtTime(0.025 * this.masterVolume, now + 0.4);
+                gain.gain.exponentialRampToValueAtTime(0.0001, now + 1.8);
+
+                osc.connect(filter);
+                filter.connect(gain);
+                gain.connect(this.ctx.destination);
+
+                osc.start(now);
+                osc.stop(now + 1.85);
+            });
+        };
+
+        playChord();
+        this.bgmInterval = setInterval(playChord, 1900);
+    }
+
+    stopBgm() {
+        this.bgmPlaying = false;
+        if (this.bgmInterval) {
+            clearInterval(this.bgmInterval);
+            this.bgmInterval = null;
+        }
+    }
+
+    toggleBgm() {
+        this.isBgmMuted = !this.isBgmMuted;
+        localStorage.setItem('uno_bgm_muted', this.isBgmMuted ? 'true' : 'false');
+        if (this.isBgmMuted) {
+            this.stopBgm();
+        } else {
+            this.startBgm();
+        }
+        return !this.isBgmMuted;
     }
 }

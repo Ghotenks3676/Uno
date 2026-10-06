@@ -12,6 +12,7 @@ export class Lobby {
     this.onLeave = onLeave;
     this.coinManager = CoinManager.getInstance(this.localPlayerId);
     this.soundManager = SoundManager.getInstance();
+    this.isRulesModalOpen = false;
 
     // Sync local deck theme to server on lobby open
     const equippedDeckId = this.coinManager.getEquippedDeck();
@@ -27,7 +28,8 @@ export class Lobby {
     const state = this.room.state || {};
     const isHost = !state.hostId || state.hostId === this.localPlayerId;
     const roomCode = state.roomCode || this.room.id?.substring(0, 4)?.toUpperCase() || 'UNO1';
-    
+    const houseRules = state.houseRules || {};
+
     let playerCount = 0;
     let readyCount = 0;
     const playersHtml = [];
@@ -129,6 +131,15 @@ export class Lobby {
         `;
       }).join('');
 
+    // Active rules summary tags
+    const activeRulesPills = [];
+    if (houseRules.jumpIn) activeRulesPills.push('<span class="rule-tag">⚡ Corte (Jump-In)</span>');
+    if (houseRules.sevenZero) activeRulesPills.push('<span class="rule-tag">🔄 Regra 7-0</span>');
+    if (houseRules.blitzTimer) activeRulesPills.push('<span class="rule-tag">⏱️ Blitz (15s)</span>');
+    if (houseRules.teamMode) activeRulesPills.push('<span class="rule-tag">👥 Duplas 2v2</span>');
+    if (houseRules.draw4Challenge) activeRulesPills.push('<span class="rule-tag">🛡️ Desafio +4</span>');
+    if (activeRulesPills.length === 0) activeRulesPills.push('<span class="rule-tag" style="opacity: 0.75;">Regras Clássicas</span>');
+
     this.container.className = 'uno-menu-screen';
     this.container.innerHTML = `
       <!-- Corner Decorative Cards (Matching user screenshot) -->
@@ -162,6 +173,16 @@ export class Lobby {
         <!-- Players List (Image 1) -->
         <div class="lobby-players-list">
           ${playersHtml.join('')}
+        </div>
+
+        <!-- House Rules Bar -->
+        <div class="lobby-rules-section" style="display: flex; flex-direction: column; gap: 0.35rem; width: 100%;">
+          <button id="btn-lobby-rules" class="lobby-rules-btn" title="Configurar regras da partida">
+            ⚙️ Regras da Sala ${isHost ? '(Configurar)' : ''}
+          </button>
+          <div class="lobby-active-rules-tags">
+            ${activeRulesPills.join('')}
+          </div>
         </div>
 
         <!-- Quick Deck Bar -->
@@ -214,10 +235,15 @@ export class Lobby {
       </div>
     `;
 
-    this.attachEvents(roomCode, canStart);
+    this.attachEvents(roomCode, canStart, isHost);
+
+    // If modal was open when state updated, keep it visible
+    if (this.isRulesModalOpen) {
+      this.openRulesModal(isHost, true);
+    }
   }
 
-  attachEvents(roomCode, canStart) {
+  attachEvents(roomCode, canStart, isHost) {
     // Copy code on click
     const codeEl = this.container.querySelector('#btn-copy-code');
     if (codeEl) {
@@ -229,6 +255,15 @@ export class Lobby {
         setTimeout(() => {
           codeEl.innerHTML = originalText;
         }, 1200);
+      });
+    }
+
+    // Rules button
+    const btnRules = this.container.querySelector('#btn-lobby-rules');
+    if (btnRules) {
+      btnRules.addEventListener('click', () => {
+        this.soundManager.playTurnSound();
+        this.openRulesModal(isHost, false);
       });
     }
 
@@ -321,6 +356,125 @@ export class Lobby {
           this.render();
         });
         shop.show();
+      });
+    }
+  }
+
+  openRulesModal(isHost, isRefresh = false) {
+    this.isRulesModalOpen = true;
+    const existing = document.querySelector('.rules-modal-overlay');
+    if (existing) existing.remove();
+
+    const rules = this.room.state?.houseRules || {};
+
+    const modal = document.createElement('div');
+    modal.className = 'rules-modal-overlay';
+    modal.innerHTML = `
+      <div class="rules-modal-card">
+        <div class="rules-modal-title">⚙️ Regras da Sala</div>
+        <p style="text-align: center; font-size: 0.76rem; color: #8C7760; margin-top: -0.4rem;">
+          ${isHost ? 'Ative ou desative regras especiais para a partida:' : 'Regras configuradas pelo anfitrião:'}
+        </p>
+
+        <div style="display: flex; flex-direction: column; gap: 0.6rem; max-height: 60vh; overflow-y: auto;">
+          <!-- Jump-In -->
+          <label class="rule-toggle-row">
+            <div class="rule-toggle-info">
+              <span class="rule-name">⚡ Jump-In (Corte)</span>
+              <span class="rule-desc">Jogue fora da sua vez se tiver carta idêntica (mesma cor e número).</span>
+            </div>
+            <input type="checkbox" id="rule-jumpIn" class="rule-checkbox" ${rules.jumpIn ? 'checked' : ''} ${!isHost ? 'disabled' : ''}>
+          </label>
+
+          <!-- 7-0 Rule -->
+          <label class="rule-toggle-row">
+            <div class="rule-toggle-info">
+              <span class="rule-name">🔄 Regra 7 e 0</span>
+              <span class="rule-desc">Carta 7 troca de mão com qualquer jogador; 0 roda as mãos de todos.</span>
+            </div>
+            <input type="checkbox" id="rule-sevenZero" class="rule-checkbox" ${rules.sevenZero ? 'checked' : ''} ${!isHost ? 'disabled' : ''}>
+          </label>
+
+          <!-- Blitz Timer -->
+          <label class="rule-toggle-row">
+            <div class="rule-toggle-info">
+              <span class="rule-name">⏱️ Modo Blitz (15s)</span>
+              <span class="rule-desc">Turnos ultra-rápidos de 15 segundos para partidas frenéticas.</span>
+            </div>
+            <input type="checkbox" id="rule-blitzTimer" class="rule-checkbox" ${rules.blitzTimer ? 'checked' : ''} ${!isHost ? 'disabled' : ''}>
+          </label>
+
+          <!-- 2v2 Team Mode -->
+          <label class="rule-toggle-row">
+            <div class="rule-toggle-info">
+              <span class="rule-name">👥 Modo de Duplas (2v2)</span>
+              <span class="rule-desc">Times de 2. Você pode ver as cartas do seu parceiro na mesa!</span>
+            </div>
+            <input type="checkbox" id="rule-teamMode" class="rule-checkbox" ${rules.teamMode ? 'checked' : ''} ${!isHost ? 'disabled' : ''}>
+          </label>
+
+          <!-- Draw 4 Challenge -->
+          <label class="rule-toggle-row">
+            <div class="rule-toggle-info">
+              <span class="rule-name">🛡️ Desafio do +4</span>
+              <span class="rule-desc">Conteste o +4 caso o jogador tenha cartas da cor anterior.</span>
+            </div>
+            <input type="checkbox" id="rule-draw4Challenge" class="rule-checkbox" ${rules.draw4Challenge ? 'checked' : ''} ${!isHost ? 'disabled' : ''}>
+          </label>
+        </div>
+
+        <button id="btn-save-close-rules" class="btn-uno-green" style="margin-top: 0.6rem; padding: 0.75rem;">
+          ${isHost ? 'Salvar Regras ✓' : 'Fechar'}
+        </button>
+      </div>
+    `;
+
+    document.body.appendChild(modal);
+
+    const closeModal = () => {
+      this.isRulesModalOpen = false;
+      modal.remove();
+      this.soundManager.playTurnSound();
+    };
+
+    modal.addEventListener('click', (e) => {
+      if (e.target === modal) closeModal();
+    });
+
+    const btnSave = modal.querySelector('#btn-save-close-rules');
+    if (btnSave) {
+      btnSave.addEventListener('click', () => {
+        if (isHost) {
+          const jumpIn = modal.querySelector('#rule-jumpIn')?.checked ?? false;
+          const sevenZero = modal.querySelector('#rule-sevenZero')?.checked ?? false;
+          const blitzTimer = modal.querySelector('#rule-blitzTimer')?.checked ?? false;
+          const teamMode = modal.querySelector('#rule-teamMode')?.checked ?? false;
+          const draw4Challenge = modal.querySelector('#rule-draw4Challenge')?.checked ?? false;
+
+          this.room.send('update_house_rules', {
+            rules: { jumpIn, sevenZero, blitzTimer, teamMode, draw4Challenge }
+          });
+          this.soundManager.playCoinSound();
+        }
+        closeModal();
+      });
+    }
+
+    // Auto-sync checkboxes on change if isHost
+    if (isHost) {
+      modal.querySelectorAll('.rule-checkbox').forEach(input => {
+        input.addEventListener('change', () => {
+          this.soundManager.playCardSound();
+          const jumpIn = modal.querySelector('#rule-jumpIn')?.checked ?? false;
+          const sevenZero = modal.querySelector('#rule-sevenZero')?.checked ?? false;
+          const blitzTimer = modal.querySelector('#rule-blitzTimer')?.checked ?? false;
+          const teamMode = modal.querySelector('#rule-teamMode')?.checked ?? false;
+          const draw4Challenge = modal.querySelector('#rule-draw4Challenge')?.checked ?? false;
+
+          this.room.send('update_house_rules', {
+            rules: { jumpIn, sevenZero, blitzTimer, teamMode, draw4Challenge }
+          });
+        });
       });
     }
   }
