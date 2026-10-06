@@ -947,71 +947,71 @@
   gap: 0.8rem;
 }
 
-/* UNO Button (Matching 3D badge aesthetic) */
+/* UNO Button (Always active arcade buzzer button) */
+.uno-action-hud {
+  position: absolute;
+  bottom: calc(var(--card-height) + 55px);
+  right: 16px;
+  z-index: 50;
+  pointer-events: auto !important;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+}
+
 .uno-btn {
-  background: #EAE0CC;
-  color: #A8957A;
-  font-weight: 900;
-  font-size: 1.15rem;
-  padding: 0.85rem 1.6rem;
-  border: 3px solid #D5C3A5;
-  border-radius: 28px;
-  cursor: not-allowed;
-  box-shadow: 0 4px 0 #BAA481, 0 6px 14px rgba(0, 0, 0, 0.25);
-  transition: all 0.2s ease;
+  width: 66px;
+  height: 66px;
+  border-radius: 50%;
+  padding: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border: 3.5px solid #FFFFFF;
+  box-shadow: 0 5px 0 #8E1515, 0 8px 20px rgba(220, 38, 38, 0.55), inset 0 2px 0 rgba(255, 255, 255, 0.5);
+  cursor: pointer;
   font-family: var(--font-main);
-  letter-spacing: 1.5px;
+  transition: transform 0.15s ease, box-shadow 0.15s ease;
+  pointer-events: auto !important;
+  user-select: none;
+  touch-action: manipulation;
+}
+
+.uno-btn.active-ready {
+  background: linear-gradient(135deg, #EF4444 0%, #DC2626 50%, #991B1B 100%);
+  color: #FFFFFF;
 }
 
 .uno-btn.active-pulse {
-  background: #D92525;
+  background: linear-gradient(135deg, #FF2B2B 0%, #E60000 50%, #B30000 100%);
   color: #FFFFFF;
-  border-color: #FFFFFF;
-  cursor: pointer;
-  box-shadow: 0 5px 0 #8E1515, 0 8px 24px rgba(217, 37, 37, 0.6);
-  animation: uno-button-pulse 1.2s infinite;
-}
-
-.uno-btn.active-pulse:active {
-  transform: translateY(3px);
-  box-shadow: 0 2px 0 #8E1515, 0 4px 10px rgba(0, 0, 0, 0.4);
+  animation: uno-button-pulse 0.9s infinite;
+  box-shadow: 0 0 26px rgba(239, 68, 68, 0.95), 0 5px 0 #8E1515, inset 0 2px 0 rgba(255, 255, 255, 0.6);
 }
 
 .uno-btn.claimed {
-  background: #63C736;
+  background: linear-gradient(135deg, #22C55E 0%, #16A34A 100%);
   color: #FFFFFF;
   border-color: #FFFFFF;
-  cursor: default;
-  box-shadow: 0 4px 0 #3C8A1E, 0 6px 14px rgba(99, 199, 54, 0.4);
+  box-shadow: 0 5px 0 #15803D, 0 8px 20px rgba(34, 197, 94, 0.55);
 }
 
-/* Challenge UNO Button */
-.challenge-uno-btn {
-  background: #D92525;
-  color: #FFFFFF;
+.uno-btn:hover {
+  transform: scale(1.08);
+  box-shadow: 0 7px 0 #8E1515, 0 10px 28px rgba(220, 38, 38, 0.7);
+}
+
+.uno-btn:active {
+  transform: translateY(3px) scale(0.96);
+  box-shadow: 0 2px 0 #8E1515, 0 4px 10px rgba(0, 0, 0, 0.4);
+}
+
+.uno-btn-text {
+  font-size: 1.15rem;
   font-weight: 900;
-  font-size: 0.92rem;
-  padding: 0.7rem 1.3rem;
-  border-radius: 22px;
-  border: 2.5px solid #FFFFFF;
-  cursor: pointer;
-  display: flex;
-  align-items: center;
-  gap: 0.5rem;
-  box-shadow: 0 4px 0 #8E1515, 0 6px 20px rgba(217, 37, 37, 0.6);
-  font-family: var(--font-main);
-  letter-spacing: 0.5px;
-  animation: challenge-alert 0.9s infinite;
-  transition: transform 0.15s;
-}
-
-.challenge-uno-btn:hover {
-  transform: scale(1.05);
-}
-
-@keyframes challenge-alert {
-  0%, 100% { transform: scale(1); box-shadow: 0 0 25px rgba(217, 37, 37, 0.8); }
-  50% { transform: scale(1.05); box-shadow: 0 0 35px rgba(255, 199, 44, 0.85), 0 0 50px rgba(217, 37, 37, 0.6); }
+  letter-spacing: 1px;
+  color: #FFFFFF;
+  text-shadow: 0 2px 4px rgba(0, 0, 0, 0.55);
 }
 
 /* Challenge Penalty Banner Popup */
@@ -2044,18 +2044,53 @@
     margin-left: -5px;
   }
 
+  /* Game top actions (BGM & Shop) safely positioned below Discord's native "Sair" header */
+  .game-top-actions {
+    position: absolute;
+    top: 52px;
+    right: 10px;
+    z-index: 40;
+    display: flex;
+    align-items: center;
+    gap: 6px;
+  }
+  .bgm-toggle-btn {
+    position: static !important;
+    font-size: 0.75rem !important;
+    padding: 4px 8px !important;
+    border-radius: 14px !important;
+  }
+  .game-shop-btn {
+    position: static !important;
+    font-size: 0.75rem !important;
+    padding: 4px 8px !important;
+    border-radius: 14px !important;
+  }
+
   /* Local player area - Safe Area above Android bottom nav buttons */
   .local-player-area {
     padding-bottom: max(56px, env(safe-area-inset-bottom, 56px));
     pointer-events: none;
     z-index: 25;
+    width: 100%;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+  }
+  .player-info-row {
+    width: 100%;
+    display: flex;
+    justify-content: center;
+    align-items: center;
+    margin-bottom: 5px;
+    pointer-events: auto !important;
   }
   .local-player-badge {
-    pointer-events: auto;
-    padding: 0.25rem 0.75rem;
+    pointer-events: auto !important;
+    padding: 0.28rem 0.85rem;
     border-radius: 18px;
-    gap: 0.45rem;
-    margin-bottom: 6px;
+    gap: 0.5rem;
+    margin-bottom: 0;
     box-shadow: 0 4px 15px rgba(0, 0, 0, 0.35);
   }
   .local-avatar {
@@ -2064,7 +2099,7 @@
   }
   .local-name {
     font-size: 0.82rem;
-    max-width: 110px;
+    max-width: 120px;
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
@@ -2078,6 +2113,39 @@
     border-radius: 10px;
   }
 
+  /* Hand Controls Toolbar (Organizar & Reações on mobile) */
+  .hand-toolbar {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 10px;
+    margin-bottom: 6px;
+    z-index: 35;
+    pointer-events: auto !important;
+  }
+  .btn-hand-sort, .btn-open-emotes {
+    background: #FDF5E6 !important;
+    border: 2px solid #EBD9BE !important;
+    color: #4A3520 !important;
+    font-size: 0.78rem !important;
+    font-weight: 800 !important;
+    padding: 5px 13px !important;
+    min-height: 35px !important;
+    border-radius: 18px !important;
+    cursor: pointer !important;
+    box-shadow: 0 3px 8px rgba(0, 0, 0, 0.3) !important;
+    pointer-events: auto !important;
+    touch-action: manipulation !important;
+    user-select: none !important;
+    white-space: nowrap !important;
+    display: inline-flex !important;
+    align-items: center !important;
+    gap: 5px !important;
+  }
+  .btn-hand-sort:active, .btn-open-emotes:active {
+    transform: scale(0.96) !important;
+  }
+
   /* Hand - NEVER clip vertically; allow dynamic card layout */
   .hand {
     min-height: calc(var(--card-height) + 26px);
@@ -2085,44 +2153,41 @@
     max-width: 100vw;
     padding: 0 6px;
     overflow: visible !important;
-    pointer-events: auto;
+    pointer-events: auto !important;
     display: flex;
     justify-content: center;
     align-items: flex-end;
   }
   .hand .card {
     margin-left: -26px;
+    pointer-events: auto !important;
   }
 
-  /* UNO Button HUD - Floating higher on right side to avoid collision with stack bar and hand */
+  /* UNO Button HUD - Always active and reachable */
   .uno-action-hud {
     position: absolute;
-    bottom: calc(var(--card-height) + max(56px, env(safe-area-inset-bottom, 56px)) + 65px);
-    right: 10px;
-    gap: 0.4rem;
+    bottom: calc(var(--card-height) + max(56px, env(safe-area-inset-bottom, 56px)) + 52px);
+    right: 12px;
     z-index: 50;
-    pointer-events: auto;
+    pointer-events: auto !important;
   }
   .uno-btn {
-    width: 58px;
-    height: 58px;
+    width: 60px;
+    height: 60px;
     border-radius: 50%;
     padding: 0;
     display: flex;
     align-items: center;
     justify-content: center;
-    border: 2.5px solid #FFFFFF;
-    box-shadow: 0 4px 14px rgba(0, 0, 0, 0.4);
+    border: 3px solid #FFFFFF;
+    box-shadow: 0 4px 0 #8E1515, 0 6px 16px rgba(220, 38, 38, 0.55);
+    pointer-events: auto !important;
+    cursor: pointer !important;
+    touch-action: manipulation;
   }
   .uno-btn-text {
-    font-size: 0.95rem;
+    font-size: 1rem;
     font-weight: 900;
-  }
-  .challenge-uno-btn {
-    padding: 0.35rem 0.75rem;
-    font-size: 0.75rem;
-    border-radius: 14px;
-    white-space: nowrap;
   }
 
   /* Multi-Card Stack Play Bar - Centered floating pill with high contrast, completely clear of UNO button */
@@ -2276,37 +2341,60 @@
   border-left-color: #22C55E;
 }
 
-/* Hand Controls & Sort Bar */
-.hand-controls-bar {
+/* Hand Controls Bar (desktop alias — maps to same layout as hand-toolbar) */
+.hand-controls-bar, .hand-toolbar {
   display: flex;
   align-items: center;
   justify-content: center;
-  gap: 8px;
-  margin-bottom: 4px;
+  gap: 10px;
+  margin-bottom: 6px;
   z-index: 30;
+  width: 100%;
+  pointer-events: auto !important;
+}
+
+/* Info row: player badge centered above toolbar */
+.player-info-row {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  margin-bottom: 6px;
+  pointer-events: auto !important;
 }
 
 .btn-hand-sort, .btn-open-emotes {
-  background: rgba(253, 245, 230, 0.92);
-  border: 1.5px solid #EBD9BE;
+  background: #FDF5E6;
+  border: 2px solid #D5C3A5;
   color: #4A3520;
-  font-size: 0.72rem;
+  font-size: 0.82rem;
   font-weight: 800;
-  padding: 3px 9px;
-  border-radius: 12px;
+  padding: 6px 16px;
+  min-height: 36px;
+  border-radius: 20px;
   cursor: pointer;
-  transition: transform 0.15s, background 0.15s;
-  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.3);
+  transition: transform 0.15s, background 0.15s, box-shadow 0.15s;
+  box-shadow: 0 3px 0 #BAA481, 0 4px 10px rgba(0, 0, 0, 0.25);
   font-family: var(--font-main);
   display: inline-flex;
   align-items: center;
-  gap: 4px;
+  gap: 5px;
+  pointer-events: auto !important;
+  touch-action: manipulation;
+  user-select: none;
+  white-space: nowrap;
 }
 
 .btn-hand-sort:hover, .btn-open-emotes:hover {
   background: #FFFFFF;
-  transform: scale(1.05);
+  transform: scale(1.04);
+  box-shadow: 0 4px 0 #BAA481, 0 6px 14px rgba(0, 0, 0, 0.3);
 }
+
+.btn-hand-sort:active, .btn-open-emotes:active {
+  transform: scale(0.96) translateY(2px);
+  box-shadow: 0 1px 0 #BAA481;
+}
+
 
 .hand-scroll-wrapper {
   width: 100vw;

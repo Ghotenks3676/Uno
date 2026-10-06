@@ -482,17 +482,51 @@ export class UnoRoom extends Room {
   }
 
   handleCallUno(client) {
+    if (this.state.phase !== 'playing') return;
     const playerId = this.getPlayerIdBySession(client.sessionId);
     const player = this.state.players.get(playerId);
     if (!player) return;
 
     this.resetAfk(playerId);
 
-    if (player.cardCount <= 2) {
+    // 1. Is there ANY opponent who has 1 card and has NOT called UNO yet?
+    let vulnerableOpponent = null;
+    this.state.players.forEach((p) => {
+      if (p.id !== playerId && p.cardCount === 1 && !p.hasCalledUno) {
+        vulnerableOpponent = p;
+      }
+    });
+
+    if (vulnerableOpponent) {
+      // Clear pending bot timers for vulnerableOpponent
+      if (this.botUnoTimers && this.botUnoTimers.has(vulnerableOpponent.id)) {
+        this.botUnoTimers.get(vulnerableOpponent.id).clear();
+        this.botUnoTimers.delete(vulnerableOpponent.id);
+      }
+      if (this.botChallengeTimer) {
+        this.botChallengeTimer.clear();
+        this.botChallengeTimer = null;
+      }
+
+      // Penalty: opponent draws 2 cards
+      this.game.forceDrawCards(vulnerableOpponent.id, 2);
+      vulnerableOpponent.hasCalledUno = false;
+
+      this.broadcastAction(`🚨 ${player.name} pegou ${vulnerableOpponent.name} sem gritar UNO! (+2 cartas)`, 'warning');
+      this.broadcast('uno_penalized', {
+        challengerId: playerId,
+        targetId: vulnerableOpponent.id,
+        challengerName: player.name,
+        targetName: vulnerableOpponent.name
+      });
+      return;
+    }
+
+    // 2. Caller has 1 or 2 cards and has NOT called UNO yet
+    if (player.cardCount <= 2 && !player.hasCalledUno) {
       player.hasCalledUno = true;
       this.trackPlayerStat(playerId, 'unoCalls', 1);
 
-      // Cancel any pending bot challenge against this player
       if (this.botChallengeTimer) {
         this.botChallengeTimer.clear();
         this.botChallengeTimer = null;
@@ -504,7 +538,18 @@ export class UnoRoom extends Room {
 
       this.broadcastAction(`🎉 ${player.name} gritou UNO!`, 'success');
       this.broadcast('uno_called', { playerId });
+      return;
     }
+
+    // 3. False UNO shout! Caller pressed UNO when they shouldn't (already called, or has > 2 cards without vulnerable opponent)
+    this.game.forceDrawCards(playerId, 2);
+    this.broadcastAction(`⚠️ ${player.name} gritou UNO indevidamente e recebeu +2 cartas de penalidade!`, 'warning');
+    this.broadcast('uno_penalized', {
+      challengerId: 'system',
+      targetId: playerId,
+      challengerName: 'Regras do UNO',
+      targetName: player.name
+    });
   }
 
   handleChallengeUno(client, message) {

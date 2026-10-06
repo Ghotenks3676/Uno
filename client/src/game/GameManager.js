@@ -103,6 +103,14 @@ export class GameManager {
         <!-- Jump-In Instant Button (House Rule: Jump-In) -->
         <button id="btn-jump-in" class="btn-jump-in hidden">⚡ CORTAR VEZ (JUMP-IN)!</button>
 
+        <!-- Multi-card stack play bar -->
+        <div id="stack-play-bar" class="stack-play-bar hidden">
+          <button id="btn-play-stacked" class="btn-play-stacked">
+            ⚡ Jogar <span id="stack-card-count">2</span> Cartas Empilhadas
+          </button>
+          <button id="btn-cancel-stacked" class="btn-cancel-stacked" title="Cancelar seleção">✕</button>
+        </div>
+
         <!-- Quick Emote Drawer -->
         <div id="emote-picker-drawer" class="emote-picker-drawer hidden">
           <button class="emote-option-btn" data-emote="😭">😭</button>
@@ -113,15 +121,7 @@ export class GameManager {
           <button class="emote-option-btn" data-emote="💤">💤</button>
         </div>
 
-        <!-- Multi-card stack play bar -->
-        <div id="stack-play-bar" class="stack-play-bar hidden">
-          <button id="btn-play-stacked" class="btn-play-stacked">
-            ⚡ Jogar <span id="stack-card-count">2</span> Cartas Empilhadas
-          </button>
-          <button id="btn-cancel-stacked" class="btn-cancel-stacked" title="Cancelar seleção">✕</button>
-        </div>
-
-        <!-- Sleek compact Drawn Card HUD (does not block the table or hand) -->
+        <!-- Sleek compact Drawn Card HUD -->
         <div id="drawn-card-hud" class="drawn-card-hud hidden">
           <div class="drawn-hud-preview">
             <span class="drawn-hud-label">Comprada:</span>
@@ -130,15 +130,19 @@ export class GameManager {
           </div>
           <div class="drawn-hud-actions">
             <button id="btn-hud-play" class="btn-hud-play hidden">⚡ Jogar</button>
-            <button id="btn-hud-pass" class="btn-hud-pass">⏭️ Passar a Vez</button>
-            <button id="btn-hud-dismiss" class="btn-hud-dismiss" title="Fechar aviso e manter na mão">✕</button>
+            <button id="btn-hud-pass" class="btn-hud-pass">⏭️ Passar</button>
+            <button id="btn-hud-dismiss" class="btn-hud-dismiss" title="Fechar">✕</button>
           </div>
         </div>
 
-        <!-- Local Player Area with Hand Sorting Controls & Scroll Container -->
+        <!-- Local Player Area -->
         <div id="local-player-area" class="local-player-area">
-          <div class="hand-controls-bar">
+          <!-- Player info row: badge + toolbar buttons side by side -->
+          <div class="player-info-row">
             <div id="local-info" class="local-info"></div>
+          </div>
+          <!-- Hand toolbar: Organizar + Reações - full-width, clearly tappable -->
+          <div class="hand-toolbar" id="hand-toolbar">
             <button id="btn-sort-hand" class="btn-hand-sort" title="Mudar ordenação da mão">
               🗂️ Organizar: <span id="sort-mode-label">Padrão</span>
             </button>
@@ -151,14 +155,10 @@ export class GameManager {
           </div>
         </div>
 
-        <!-- Dedicated UNO Action HUD -->
+        <!-- UNO Button HUD (always visible, always clickable) -->
         <div id="uno-action-hud" class="uno-action-hud">
-          <button id="btn-uno" class="uno-btn disabled" title="Gritar UNO!">
+          <button id="btn-uno" class="uno-btn active-ready" title="UNO! / Contestar">
             <span class="uno-btn-text">UNO!</span>
-          </button>
-          <button id="btn-challenge-uno" class="challenge-uno-btn hidden" title="Contestar quem esqueceu de gritar UNO!">
-            <span class="challenge-icon">🚨</span>
-            <span class="challenge-text">CONTESTAR UNO! (+2)</span>
           </button>
         </div>
 
@@ -233,23 +233,12 @@ export class GameManager {
       });
     }
 
-    // UNO button
+    // UNO button — always active, server handles all scenarios
     this.container.querySelector('#btn-uno').addEventListener('click', () => {
-      const localPlayer = this.room.state.players.get(this.localPlayerId);
-      if (localPlayer && localPlayer.cardCount <= 2 && !localPlayer.hasCalledUno) {
-        this.room.send('call_uno');
-        this.soundManager.playUnoSound();
-      }
+      this.room.send('call_uno');
+      this.soundManager.playUnoSound();
     });
 
-    // Challenge UNO button
-    this.container.querySelector('#btn-challenge-uno').addEventListener('click', (e) => {
-      const targetId = e.currentTarget.dataset.targetId;
-      if (targetId) {
-        this.room.send('challenge_uno', { targetId });
-        this.soundManager.playTurnSound();
-      }
-    });
 
     // Stacked Play button
     this.container.querySelector('#btn-play-stacked').addEventListener('click', () => {
@@ -882,22 +871,9 @@ export class GameManager {
 
   updateUnoHud(state, localPlayer) {
     const unoBtn = this.container.querySelector('#btn-uno');
-    const challengeBtn = this.container.querySelector('#btn-challenge-uno');
-    if (!unoBtn || !challengeBtn) return;
+    if (!unoBtn) return;
 
-    if (localPlayer) {
-      if (localPlayer.cardCount <= 2 && !localPlayer.hasCalledUno) {
-        unoBtn.className = 'uno-btn active-pulse';
-        unoBtn.querySelector('.uno-btn-text').textContent = 'GRITAR UNO!';
-      } else if (localPlayer.hasCalledUno && localPlayer.cardCount <= 2) {
-        unoBtn.className = 'uno-btn claimed';
-        unoBtn.querySelector('.uno-btn-text').textContent = '✓ UNO!';
-      } else {
-        unoBtn.className = 'uno-btn disabled';
-        unoBtn.querySelector('.uno-btn-text').textContent = 'UNO!';
-      }
-    }
-
+    // Check for any vulnerable opponent (1 card, no UNO shout)
     let vulnerableOpponent = null;
     state.players.forEach(p => {
       if (p.id !== this.localPlayerId && p.cardCount === 1 && !p.hasCalledUno) {
@@ -906,14 +882,28 @@ export class GameManager {
     });
 
     if (vulnerableOpponent) {
-      challengeBtn.classList.remove('hidden');
-      challengeBtn.querySelector('.challenge-text').textContent = `🚨 CONTESTAR ${vulnerableOpponent.name}! (+2)`;
-      challengeBtn.dataset.targetId = vulnerableOpponent.id;
+      // Priority: catching opponent without UNO — button pulses red
+      unoBtn.className = 'uno-btn active-pulse';
+      unoBtn.querySelector('.uno-btn-text').textContent = 'UNO!';
+      unoBtn.title = `Pressione UNO! para pegar ${vulnerableOpponent.name} (${vulnerableOpponent.cardCount} carta sem gritar UNO!)`;
+    } else if (localPlayer && localPlayer.cardCount <= 2 && !localPlayer.hasCalledUno) {
+      // Player needs to shout UNO for themselves
+      unoBtn.className = 'uno-btn active-pulse';
+      unoBtn.querySelector('.uno-btn-text').textContent = 'UNO!';
+      unoBtn.title = 'Você está com poucas cartas! Grite UNO!';
+    } else if (localPlayer && localPlayer.hasCalledUno && localPlayer.cardCount <= 2) {
+      // Already called, show green confirmation
+      unoBtn.className = 'uno-btn claimed';
+      unoBtn.querySelector('.uno-btn-text').textContent = '✓ UNO';
+      unoBtn.title = 'UNO! já gritado';
     } else {
-      challengeBtn.classList.add('hidden');
-      delete challengeBtn.dataset.targetId;
+      // Idle state — still red and tappable for false-UNO penalty awareness
+      unoBtn.className = 'uno-btn active-ready';
+      unoBtn.querySelector('.uno-btn-text').textContent = 'UNO!';
+      unoBtn.title = 'Pressione UNO! se alguém esquecer de gritar UNO';
     }
   }
+
 
   renderDiscardPile(discardPile) {
     const discardEl = this.container.querySelector('#discard-pile');
