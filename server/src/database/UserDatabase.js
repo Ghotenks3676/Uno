@@ -55,16 +55,23 @@ class UserDatabase {
       // Novo jogador começa com 0 moedas e apenas o baralho clássico
       user = {
         id: userId,
+        discordId: userId,
         name: profile.name || 'Jogador',
         avatar: profile.avatar || null,
+        discriminator: profile.discriminator || null,
         coins: 0,
         decksOwned: ['default'],
         equippedDeck: 'default',
         gamesPlayed: 0,
         gamesWon: 0,
+        gamesLost: 0,
         cardsPlayed: 0,
         biggestStack: 0,
         unoCalls: 0,
+        totalCoinsEarned: 0,
+        currentWinStreak: 0,
+        bestWinStreak: 0,
+        lastPlayedAt: now,
         createdAt: now,
         updatedAt: now,
       };
@@ -79,6 +86,10 @@ class UserDatabase {
       }
       if (profile.avatar !== undefined && profile.avatar !== user.avatar) {
         user.avatar = profile.avatar;
+        changed = true;
+      }
+      if (profile.discriminator && profile.discriminator !== user.discriminator) {
+        user.discriminator = profile.discriminator;
         changed = true;
       }
       if (changed) {
@@ -147,15 +158,24 @@ class UserDatabase {
     user.gamesPlayed = (user.gamesPlayed || 0) + 1;
     if (isWinner) {
       user.gamesWon = (user.gamesWon || 0) + 1;
+      user.currentWinStreak = (user.currentWinStreak || 0) + 1;
+      if (user.currentWinStreak > (user.bestWinStreak || 0)) {
+        user.bestWinStreak = user.currentWinStreak;
+      }
+    } else {
+      user.gamesLost = (user.gamesLost || 0) + 1;
+      user.currentWinStreak = 0;
     }
     if (coinsEarned > 0) {
       user.coins += coinsEarned;
+      user.totalCoinsEarned = (user.totalCoinsEarned || 0) + coinsEarned;
     }
     user.cardsPlayed = (user.cardsPlayed || 0) + cardsPlayed;
     if (biggestStack > (user.biggestStack || 0)) {
       user.biggestStack = biggestStack;
     }
     user.unoCalls = (user.unoCalls || 0) + unoCalls;
+    user.lastPlayedAt = new Date().toISOString();
     user.updatedAt = new Date().toISOString();
     this.save();
     return user;
@@ -166,6 +186,7 @@ class UserDatabase {
     if (!user) return null;
 
     const wins = user.gamesWon || 0;
+    const losses = user.gamesLost || 0;
     const played = user.gamesPlayed || 0;
     const winRate = played > 0 ? Math.round((wins / played) * 100) : 0;
     const biggest = user.biggestStack || 1;
@@ -173,6 +194,8 @@ class UserDatabase {
     let title = 'Iniciante no UNO';
     if (biggest >= 4) {
       title = '🔥 Mestre do Empilhamento';
+    } else if (wins >= 50) {
+      title = '💎 Lenda Suprema';
     } else if (wins >= 30) {
       title = '👑 Lenda do +4';
     } else if (wins >= 15) {
@@ -185,8 +208,13 @@ class UserDatabase {
 
     return {
       ...user,
+      gamesLost: losses,
       winRate,
-      title
+      title,
+      totalCoinsEarned: user.totalCoinsEarned || 0,
+      currentWinStreak: user.currentWinStreak || 0,
+      bestWinStreak: user.bestWinStreak || 0,
+      lastPlayedAt: user.lastPlayedAt || null,
     };
   }
 }

@@ -657,48 +657,193 @@ export class SoundManager {
         osc.stop(now + 0.22);
     }
 
+    playTimerWarningSound() {
+        this._ensureContext();
+        if (!this.ctx) return;
+        const now = this.ctx.currentTime;
+        // Urgent ticking
+        const osc = this.ctx.createOscillator();
+        osc.type = 'square';
+        osc.frequency.setValueAtTime(1200, now);
+        const gain = this._createGain(0.12);
+        gain.gain.exponentialRampToValueAtTime(0.001, now + 0.06);
+        osc.connect(gain);
+        gain.connect(this.ctx.destination);
+        osc.start(now);
+        osc.stop(now + 0.06);
+    }
+
+    playSwapSound() {
+        this._ensureContext();
+        if (!this.ctx) return;
+        const now = this.ctx.currentTime;
+        // Whoosh swap
+        [400, 800, 400].forEach((freq, i) => {
+            const osc = this.ctx.createOscillator();
+            osc.type = 'triangle';
+            osc.frequency.setValueAtTime(freq, now + i * 0.1);
+            const gain = this._createGain(0.15);
+            gain.gain.setValueAtTime(0.15 * this.masterVolume, now + i * 0.1);
+            gain.gain.exponentialRampToValueAtTime(0.001, now + i * 0.1 + 0.15);
+            osc.connect(gain);
+            gain.connect(this.ctx.destination);
+            osc.start(now + i * 0.1);
+            osc.stop(now + i * 0.1 + 0.15);
+        });
+    }
+
+    playGameStartSound() {
+        this._ensureContext();
+        if (!this.ctx) return;
+        const now = this.ctx.currentTime;
+        // Energetic ascending fanfare
+        const notes = [392.00, 440.00, 523.25, 587.33, 659.25, 783.99];
+        notes.forEach((freq, i) => {
+            const osc = this.ctx.createOscillator();
+            osc.type = i < 3 ? 'triangle' : 'square';
+            osc.frequency.setValueAtTime(freq, now + i * 0.08);
+            const gain = this._createGain(0.22);
+            gain.gain.setValueAtTime(0.22 * this.masterVolume, now + i * 0.08);
+            gain.gain.exponentialRampToValueAtTime(0.001, now + i * 0.08 + 0.35);
+            osc.connect(gain);
+            gain.connect(this.ctx.destination);
+            osc.start(now + i * 0.08);
+            osc.stop(now + i * 0.08 + 0.35);
+        });
+        // Bass note
+        const bass = this.ctx.createOscillator();
+        bass.type = 'sine';
+        bass.frequency.setValueAtTime(130.81, now);
+        const bGain = this._createGain(0.3);
+        bGain.gain.exponentialRampToValueAtTime(0.001, now + 0.6);
+        bass.connect(bGain);
+        bGain.connect(this.ctx.destination);
+        bass.start(now);
+        bass.stop(now + 0.6);
+    }
+
+    playLoseSound() {
+        this._ensureContext();
+        if (!this.ctx) return;
+        const now = this.ctx.currentTime;
+        // Descending sad tones
+        const notes = [523.25, 440.00, 349.23, 261.63];
+        notes.forEach((freq, i) => {
+            const osc = this.ctx.createOscillator();
+            osc.type = 'sine';
+            osc.frequency.setValueAtTime(freq, now + i * 0.2);
+            const gain = this._createGain(0.2);
+            gain.gain.setValueAtTime(0.2 * this.masterVolume, now + i * 0.2);
+            gain.gain.exponentialRampToValueAtTime(0.001, now + i * 0.2 + 0.5);
+            osc.connect(gain);
+            gain.connect(this.ctx.destination);
+            osc.start(now + i * 0.2);
+            osc.stop(now + i * 0.2 + 0.5);
+        });
+    }
+
     startBgm() {
         if (this.bgmPlaying || this.isBgmMuted) return;
         this._ensureContext();
         if (!this.ctx) return;
         this.bgmPlaying = true;
 
-        const chords = [
-            [261.63, 329.63, 392.00, 523.25], // C major 7
-            [220.00, 261.63, 329.63, 440.00], // A minor 7
-            [174.61, 220.00, 261.63, 349.23], // F major 7
-            [196.00, 246.94, 293.66, 392.00]  // G 7
+        // Bossa nova inspired chord progression for UNO
+        const progressions = [
+            // Cmaj7 arpeggio
+            [261.63, 329.63, 392.00, 523.25],
+            // Am7 arpeggio
+            [220.00, 261.63, 329.63, 440.00],
+            // Dm7 arpeggio
+            [293.66, 349.23, 440.00, 523.25],
+            // G7 arpeggio
+            [196.00, 246.94, 293.66, 392.00],
+            // Fmaj7 arpeggio
+            [174.61, 220.00, 261.63, 349.23],
+            // Bm7b5 arpeggio
+            [246.94, 293.66, 349.23, 440.00],
+            // Em7 arpeggio
+            [164.81, 196.00, 246.94, 329.63],
+            // A7 arpeggio
+            [220.00, 277.18, 329.63, 440.00],
         ];
         let step = 0;
 
-        const playChord = () => {
+        const playArpeggio = () => {
             if (!this.bgmPlaying || !this.ctx || this.isBgmMuted) return;
             const now = this.ctx.currentTime;
-            const chord = chords[step % chords.length];
+            const chord = progressions[step % progressions.length];
             step++;
 
-            chord.forEach(freq => {
+            // Arpeggiate notes with slight delay between each
+            chord.forEach((freq, i) => {
+                const noteTime = now + i * 0.18;
+                
+                // Main note (warm pad)
                 const osc = this.ctx.createOscillator();
                 osc.type = 'triangle';
-                osc.frequency.setValueAtTime(freq, now);
+                osc.frequency.setValueAtTime(freq, noteTime);
 
-                const filter = this._createFilter('lowpass', 600, 1.0);
+                const filter = this._createFilter('lowpass', 800, 0.8);
                 const gain = this.ctx.createGain();
-                gain.gain.setValueAtTime(0.0001, now);
-                gain.gain.linearRampToValueAtTime(0.025 * this.masterVolume, now + 0.4);
-                gain.gain.exponentialRampToValueAtTime(0.0001, now + 1.8);
+                gain.gain.setValueAtTime(0.0001, noteTime);
+                gain.gain.linearRampToValueAtTime(0.03 * this.masterVolume, noteTime + 0.15);
+                gain.gain.exponentialRampToValueAtTime(0.005 * this.masterVolume, noteTime + 1.2);
+                gain.gain.exponentialRampToValueAtTime(0.0001, noteTime + 1.6);
 
                 osc.connect(filter);
                 filter.connect(gain);
                 gain.connect(this.ctx.destination);
+                osc.start(noteTime);
+                osc.stop(noteTime + 1.65);
 
-                osc.start(now);
-                osc.stop(now + 1.85);
+                // Soft harmonics
+                if (i % 2 === 0) {
+                    const harm = this.ctx.createOscillator();
+                    harm.type = 'sine';
+                    harm.frequency.setValueAtTime(freq * 2, noteTime);
+                    const hGain = this.ctx.createGain();
+                    hGain.gain.setValueAtTime(0.0001, noteTime);
+                    hGain.gain.linearRampToValueAtTime(0.008 * this.masterVolume, noteTime + 0.2);
+                    hGain.gain.exponentialRampToValueAtTime(0.0001, noteTime + 1.0);
+                    harm.connect(hGain);
+                    hGain.connect(this.ctx.destination);
+                    harm.start(noteTime);
+                    harm.stop(noteTime + 1.05);
+                }
             });
+
+            // Subtle kick on beat 1 and 3
+            if (step % 2 === 1) {
+                const kick = this.ctx.createOscillator();
+                kick.type = 'sine';
+                kick.frequency.setValueAtTime(100, now);
+                kick.frequency.exponentialRampToValueAtTime(40, now + 0.08);
+                const kGain = this.ctx.createGain();
+                kGain.gain.setValueAtTime(0.04 * this.masterVolume, now);
+                kGain.gain.exponentialRampToValueAtTime(0.0001, now + 0.12);
+                kick.connect(kGain);
+                kGain.connect(this.ctx.destination);
+                kick.start(now);
+                kick.stop(now + 0.13);
+            }
+
+            // Hi-hat on offbeats
+            const hatTime = now + 0.45;
+            const hatNoise = this._createNoise(0.03);
+            const hatFilter = this._createFilter('highpass', 8000);
+            const hatGain = this.ctx.createGain();
+            hatGain.gain.setValueAtTime(0.012 * this.masterVolume, hatTime);
+            hatGain.gain.exponentialRampToValueAtTime(0.0001, hatTime + 0.03);
+            hatNoise.connect(hatFilter);
+            hatFilter.connect(hatGain);
+            hatGain.connect(this.ctx.destination);
+            hatNoise.start(hatTime);
+            hatNoise.stop(hatTime + 0.04);
         };
 
-        playChord();
-        this.bgmInterval = setInterval(playChord, 1900);
+        playArpeggio();
+        this.bgmInterval = setInterval(playArpeggio, 1600);
     }
 
     stopBgm() {

@@ -127,9 +127,9 @@ app.post('/api/debug-log', (req, res) => {
 // User Profile & Coin Database Endpoints
 app.post('/api/user/sync', (req, res) => {
   try {
-    const { userId, name, avatar } = req.body;
+    const { userId, name, avatar, discriminator } = req.body;
     if (!userId) return res.status(400).json({ error: 'userId obrigatório' });
-    const user = userDatabase.getOrCreateUser(userId, { name, avatar });
+    const user = userDatabase.getOrCreateUser(userId, { name, avatar, discriminator });
     res.json({ success: true, user });
   } catch (err) {
     console.error('Erro no sync de usuário:', err);
@@ -152,6 +152,29 @@ app.get('/api/user/:userId/profile', (req, res) => {
     const profile = userDatabase.getUserProfile(req.params.userId);
     if (!profile) return res.status(404).json({ error: 'Usuário não encontrado' });
     res.json({ success: true, profile });
+  } catch (err) {
+    res.status(500).json({ error: 'Erro no servidor' });
+  }
+});
+
+app.get('/api/leaderboard', (req, res) => {
+  try {
+    const allUsers = [];
+    userDatabase.users.forEach((user, id) => {
+      if (user.gamesPlayed > 0) {
+        allUsers.push({
+          id: user.id,
+          name: user.name,
+          avatar: user.avatar,
+          gamesWon: user.gamesWon || 0,
+          gamesPlayed: user.gamesPlayed || 0,
+          coins: user.coins || 0,
+          bestWinStreak: user.bestWinStreak || 0,
+        });
+      }
+    });
+    allUsers.sort((a, b) => b.gamesWon - a.gamesWon);
+    res.json({ success: true, leaderboard: allUsers.slice(0, 20) });
   } catch (err) {
     res.status(500).json({ error: 'Erro no servidor' });
   }

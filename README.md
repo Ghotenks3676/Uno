@@ -10,7 +10,7 @@ Jogo de cartas UNO multiplayer como Discord Activity. Jogue com amigos diretamen
 - 🎨 **Design CSS puro** - Cartas renderizadas sem imagens
 - 🎵 **Efeitos sonoros** - Sons gerados via Web Audio API
 - ✨ **Animações** - Transições e efeitos visuais fluidos
-- 🌐 **Interface PT-BR** - Totalmente em português
+- 🌐 **Interface PT-BR** - Totalmente("entre "aspas"") em português
 
 ## 🚀 Como Configurar
 

@@ -1026,6 +1026,7 @@
   padding: 2rem 2.8rem;
   text-align: center;
   z-index: 1000;
+  max-width: min(90vw, 420px);
   box-shadow: 0 16px 50px rgba(0, 0, 0, 0.6), inset 0 2px 0 rgba(255, 255, 255, 0.9);
   display: flex;
   flex-direction: column;
@@ -2282,6 +2283,56 @@
     font-size: 0.75rem;
     border-radius: 12px;
   }
+
+  /* ===== Responsive Popups - Fix oversized modals on mobile ===== */
+  .challenge-penalty-banner {
+    max-width: min(85vw, 340px);
+    padding: 1.2rem 1.5rem;
+  }
+  .challenge-icon { font-size: 2rem; }
+  .challenge-title { font-size: 1.15rem; }
+  .challenge-desc { font-size: 0.85rem; }
+  .challenge-penalty-badge { font-size: 0.88rem; padding: 0.3rem 0.9rem; }
+
+  .color-picker-content {
+    max-width: min(85vw, 300px);
+    padding: 1.5rem 1.2rem 1.2rem 1.2rem;
+    border-radius: 22px;
+  }
+  .color-picker-content h2 { font-size: 1.05rem; }
+  .color-wheel {
+    width: 170px;
+    height: 170px;
+    gap: 10px;
+  }
+  .color-option { border-radius: 14px; }
+
+  .game-over-panel {
+    padding: 1.5rem 1.2rem;
+    border-radius: 18px;
+    max-width: min(92vw, 380px);
+  }
+  .winner-title { font-size: 1.5rem; }
+  .winner-avatar { width: 60px; height: 60px; }
+  .winner-name { font-size: 1.1rem; }
+  .coins-earned { font-size: 1.3rem; }
+  .rank-table th, .rank-table td { font-size: 0.78rem; padding: 0.35rem 0.4rem; }
+
+  .seven-swap-card {
+    width: min(88vw, 340px);
+    padding: 1rem;
+  }
+  .seven-swap-title { font-size: 1rem; }
+
+  /* Anime special effects - smaller text on mobile */
+  .law-title-text { font-size: 2.8rem !important; }
+  .law-sub-text { font-size: 0.8rem !important; }
+  .galaxy-title { font-size: 2.6rem !important; }
+  .galaxy-penalty { font-size: 1.6rem !important; }
+  .firebird-title { font-size: 2.4rem !important; }
+  .firebird-penalty { font-size: 1.6rem !important; }
+  .gyojin-title { font-size: 2.4rem !important; }
+  .sogeking-title { font-size: 2.4rem !important; }
 }
 
 @media (max-width: 420px) {
