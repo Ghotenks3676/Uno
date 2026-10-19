@@ -6,11 +6,14 @@ export class GameOverScreen {
   show(container, state, room, localPlayerId) {
     const soundManager = SoundManager.getInstance();
     const coinManager = CoinManager.getInstance();
-    soundManager.playWinSound();
-
-    const winner = state.players.get(state.winnerId);
     const isLocalHost = state.hostId === localPlayerId;
     const isWinner = state.winnerId === localPlayerId;
+
+    if (isWinner) {
+      soundManager.playWinSound();
+    } else {
+      soundManager.playLoseSound();
+    }
 
     // Sort players by cardCount ascending (winner = 0 cards first)
     const sortedPlayers = [];

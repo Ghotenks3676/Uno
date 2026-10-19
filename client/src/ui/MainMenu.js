@@ -194,6 +194,10 @@ export class MainMenu {
             <span class="stat-box-lbl">Vitórias</span>
           </div>
           <div class="stat-box">
+            <span class="stat-box-val">💀 ${profile.gamesLost || 0}</span>
+            <span class="stat-box-lbl">Derrotas</span>
+          </div>
+          <div class="stat-box">
             <span class="stat-box-val">🎮 ${profile.gamesPlayed || 0}</span>
             <span class="stat-box-lbl">Partidas</span>
           </div>
@@ -202,16 +206,20 @@ export class MainMenu {
             <span class="stat-box-lbl">Taxa Vitória</span>
           </div>
           <div class="stat-box">
-            <span class="stat-box-val">⚡ ${profile.biggestStack || 1}x</span>
-            <span class="stat-box-lbl">Maior Combo</span>
-          </div>
-          <div class="stat-box">
-            <span class="stat-box-val">🃏 ${profile.cardsPlayed || 0}</span>
-            <span class="stat-box-lbl">Cartas Jogadas</span>
+            <span class="stat-box-val">🔥 ${profile.bestWinStreak || 0}</span>
+            <span class="stat-box-lbl">Melhor Seq.</span>
           </div>
           <div class="stat-box">
             <span class="stat-box-val">🪙 ${profile.coins || 0}</span>
             <span class="stat-box-lbl">Moedas</span>
+          </div>
+          <div class="stat-box">
+            <span class="stat-box-val">🎴 ${(profile.decksOwned || ['default']).length}</span>
+            <span class="stat-box-lbl">Baralhos</span>
+          </div>
+          <div class="stat-box">
+            <span class="stat-box-val">⚡ ${profile.biggestStack || 1}x</span>
+            <span class="stat-box-lbl">Maior Combo</span>
           </div>
         </div>
 
