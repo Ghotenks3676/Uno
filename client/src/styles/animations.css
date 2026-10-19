@@ -221,22 +221,22 @@
 @keyframes emote-float-up {
   0% {
     opacity: 0;
-    transform: translate(-50%, 0) scale(0.4);
+    transform: translate(-50%, 0) scale(0.5);
   }
-  20% {
+  12% {
     opacity: 1;
-    transform: translate(-50%, -20px) scale(1.25);
+    transform: translate(-50%, -10px) scale(1.15);
   }
-  40% {
-    transform: translate(-50%, -35px) scale(1);
+  25% {
+    transform: translate(-50%, -20px) scale(1);
   }
-  80% {
-    opacity: 1;
-    transform: translate(-50%, -70px) scale(1);
+  75% {
+    opacity: 0.9;
+    transform: translate(-50%, -65px) scale(1);
   }
   100% {
     opacity: 0;
-    transform: translate(-50%, -95px) scale(0.85);
+    transform: translate(-50%, -90px) scale(0.8);
   }
 }
 

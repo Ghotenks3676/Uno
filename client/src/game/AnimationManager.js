@@ -615,3 +615,113 @@ export function animateSogekingWild(container, playerName, chosenColor) {
         }, 1300);
     });
 }
+
+// ---- Hand Swap Animation (7 Rule) ----
+export function animateHandSwap(container, player1Name, player2Name) {
+    return new Promise(resolve => {
+        if (!container) return resolve();
+
+        const overlay = document.createElement('div');
+        overlay.className = 'event-banner-overlay';
+        overlay.innerHTML = `
+            <div class="event-banner animate-bounce-in">
+                <div class="event-banner-icon">🔄</div>
+                <div class="event-banner-title">TROCA DE MÃOS!</div>
+                <div class="event-banner-desc">
+                    <strong>${player1Name}</strong> trocou de mão com <strong>${player2Name}</strong>!
+                </div>
+                <div class="event-banner-rule">Regra do 7</div>
+            </div>
+        `;
+        container.appendChild(overlay);
+
+        spawnParticles(overlay, ['#3B82F6', '#60A5FA', '#FFFFFF', '#93C5FD'], 20);
+
+        setTimeout(() => {
+            overlay.style.transition = 'opacity 0.5s ease';
+            overlay.style.opacity = '0';
+            setTimeout(() => {
+                overlay.remove();
+                resolve();
+            }, 500);
+        }, 2200);
+    });
+}
+
+// ---- Hands Rotated Animation (0 Rule) ----
+export function animateHandsRotated(container) {
+    return new Promise(resolve => {
+        if (!container) return resolve();
+
+        const overlay = document.createElement('div');
+        overlay.className = 'event-banner-overlay';
+        overlay.innerHTML = `
+            <div class="event-banner animate-bounce-in">
+                <div class="event-banner-icon">🌀</div>
+                <div class="event-banner-title">RODADA DE MÃOS!</div>
+                <div class="event-banner-desc">
+                    Todas as mãos da mesa foram rotacionadas!
+                </div>
+                <div class="event-banner-rule">Regra do 0</div>
+            </div>
+        `;
+        container.appendChild(overlay);
+
+        spawnParticles(overlay, ['#8B5CF6', '#A78BFA', '#FFFFFF', '#C4B5FD'], 20);
+
+        setTimeout(() => {
+            overlay.style.transition = 'opacity 0.5s ease';
+            overlay.style.opacity = '0';
+            setTimeout(() => {
+                overlay.remove();
+                resolve();
+            }, 500);
+        }, 2200);
+    });
+}
+
+// ---- Draw 4 Challenge Prompt ----
+export function animateDraw4Challenge(container, challengerName, wasBluff) {
+    return new Promise(resolve => {
+        if (!container) return resolve();
+
+        const overlay = document.createElement('div');
+        overlay.className = 'event-banner-overlay';
+        if (wasBluff) {
+            overlay.innerHTML = `
+                <div class="event-banner animate-bounce-in" style="border-color: #EF4444;">
+                    <div class="event-banner-icon">🎭</div>
+                    <div class="event-banner-title" style="color: #EF4444;">BLEFE DESCOBERTO!</div>
+                    <div class="event-banner-desc">
+                        <strong>${challengerName}</strong> desafiou o +4 e estava certo!<br>
+                        O jogador que blefou compra 4 cartas!
+                    </div>
+                </div>
+            `;
+            spawnParticles(overlay, ['#EF4444', '#F97316', '#FFFFFF', '#FCA5A5'], 25);
+        } else {
+            overlay.innerHTML = `
+                <div class="event-banner animate-bounce-in" style="border-color: #10B981;">
+                    <div class="event-banner-icon">✅</div>
+                    <div class="event-banner-title" style="color: #10B981;">+4 LEGÍTIMO!</div>
+                    <div class="event-banner-desc">
+                        <strong>${challengerName}</strong> desafiou mas o +4 era válido!<br>
+                        O desafiante compra 6 cartas de penalidade!
+                    </div>
+                </div>
+            `;
+            spawnParticles(overlay, ['#10B981', '#34D399', '#FFFFFF', '#6EE7B7'], 25);
+        }
+        container.appendChild(overlay);
+
+        setTimeout(() => {
+            overlay.style.transition = 'opacity 0.5s ease';
+            overlay.style.opacity = '0';
+            setTimeout(() => {
+                overlay.remove();
+                resolve();
+            }, 500);
+        }, 2800);
+    });
+}
+

@@ -64,249 +64,66 @@ export class SoundManager {
         return filter;
     }
 
-    // ---- Card sound: thump + paper swish ----
+    // ---- Play audio from URL with fallback ----
+    _playUrl(url, volume = 0.5) {
+        try {
+            const audio = new Audio(url);
+            audio.volume = Math.min(1, volume * this.masterVolume * 2);
+            audio.play().catch(() => {});
+            return audio;
+        } catch (e) {
+            return null;
+        }
+    }
+
+    // ---- Card sound: real audio ----
     playCardSound() {
-        this._ensureContext();
-        if (!this.ctx) return;
-        const now = this.ctx.currentTime;
-
-        // Paper swish via filtered noise
-        const noise = this._createNoise(0.08);
-        const noiseFilter = this._createFilter('bandpass', 3000, 1.5);
-        const noiseGain = this._createGain(0.5);
-        noiseGain.gain.exponentialRampToValueAtTime(0.001, now + 0.08);
-        noise.connect(noiseFilter);
-        noiseFilter.connect(noiseGain);
-        noiseGain.connect(this.ctx.destination);
-        noise.start(now);
-        noise.stop(now + 0.08);
-
-        // Thump
-        const osc = this.ctx.createOscillator();
-        osc.type = 'sine';
-        osc.frequency.setValueAtTime(150, now);
-        osc.frequency.exponentialRampToValueAtTime(50, now + 0.06);
-        const tGain = this._createGain(0.6);
-        tGain.gain.exponentialRampToValueAtTime(0.001, now + 0.1);
-        osc.connect(tGain);
-        tGain.connect(this.ctx.destination);
-        osc.start(now);
-        osc.stop(now + 0.1);
-
+        this._playUrl('https://assets.mixkit.co/active_storage/sfx/2571/2571-preview.mp3', 0.5);
         this._playThemeAccent('card');
     }
 
-    // ---- Draw card: swish upward ----
+    // ---- Draw card: real audio ----
     playDrawSound() {
-        this._ensureContext();
-        if (!this.ctx) return;
-        const now = this.ctx.currentTime;
-
-        const noise = this._createNoise(0.12);
-        const filter = this._createFilter('bandpass', 2000, 2);
-        filter.frequency.linearRampToValueAtTime(5000, now + 0.12);
-        const gain = this._createGain(0.3);
-        gain.gain.exponentialRampToValueAtTime(0.001, now + 0.12);
-        noise.connect(filter);
-        filter.connect(gain);
-        gain.connect(this.ctx.destination);
-        noise.start(now);
-        noise.stop(now + 0.12);
+        this._playUrl('https://assets.mixkit.co/active_storage/sfx/2572/2572-preview.mp3', 0.4);
     }
 
-    // ---- Turn notification: pleasant two-note chime ----
+    // ---- Turn notification: real audio ----
     playTurnSound() {
-        this._ensureContext();
-        if (!this.ctx) return;
-        const now = this.ctx.currentTime;
-
-        [523.25, 659.25].forEach((freq, i) => {
-            const osc = this.ctx.createOscillator();
-            osc.type = 'sine';
-            osc.frequency.setValueAtTime(freq, now);
-            const gain = this._createGain(0.2);
-            gain.gain.setValueAtTime(0.2 * this.masterVolume, now + i * 0.1);
-            gain.gain.exponentialRampToValueAtTime(0.001, now + i * 0.1 + 0.3);
-            osc.connect(gain);
-            gain.connect(this.ctx.destination);
-            osc.start(now + i * 0.1);
-            osc.stop(now + i * 0.1 + 0.3);
-        });
+        this._playUrl('https://assets.mixkit.co/active_storage/sfx/2568/2568-preview.mp3', 0.3);
     }
 
-    // ---- UNO call: epic fanfare ----
+    // ---- UNO call: real audio ----
     playUnoSound() {
-        this._ensureContext();
-        if (!this.ctx) return;
-        const now = this.ctx.currentTime;
-
-        const notes = [523.25, 659.25, 783.99, 1046.5];
-        notes.forEach((freq, i) => {
-            const osc = this.ctx.createOscillator();
-            osc.type = 'square';
-            osc.frequency.setValueAtTime(freq, now);
-            const gain = this._createGain(0.25);
-            gain.gain.setValueAtTime(0.25 * this.masterVolume, now + i * 0.08);
-            gain.gain.exponentialRampToValueAtTime(0.001, now + i * 0.08 + 0.4);
-            osc.connect(gain);
-            gain.connect(this.ctx.destination);
-            osc.start(now + i * 0.08);
-            osc.stop(now + i * 0.08 + 0.4);
-        });
-
-        // Sub bass
-        const sub = this.ctx.createOscillator();
-        sub.type = 'sine';
-        sub.frequency.setValueAtTime(80, now);
-        const subGain = this._createGain(0.4);
-        subGain.gain.exponentialRampToValueAtTime(0.001, now + 0.5);
-        sub.connect(subGain);
-        subGain.connect(this.ctx.destination);
-        sub.start(now);
-        sub.stop(now + 0.5);
-
+        this._playUrl('https://assets.mixkit.co/active_storage/sfx/2000/2000-preview.mp3', 0.6);
         this._playThemeAccent('uno');
     }
 
-    // ---- Skip: negative whoosh ----
+    // ---- Skip: real audio ----
     playSkipSound() {
-        this._ensureContext();
-        if (!this.ctx) return;
-        const now = this.ctx.currentTime;
-
-        const osc = this.ctx.createOscillator();
-        osc.type = 'sawtooth';
-        osc.frequency.setValueAtTime(400, now);
-        osc.frequency.exponentialRampToValueAtTime(80, now + 0.25);
-        const filter = this._createFilter('lowpass', 2000);
-        const gain = this._createGain(0.2);
-        gain.gain.exponentialRampToValueAtTime(0.001, now + 0.25);
-        osc.connect(filter);
-        filter.connect(gain);
-        gain.connect(this.ctx.destination);
-        osc.start(now);
-        osc.stop(now + 0.25);
-
+        this._playUrl('https://assets.mixkit.co/active_storage/sfx/2569/2569-preview.mp3', 0.45);
         this._playThemeAccent('skip');
     }
 
-    // ---- Reverse: bidirectional swoosh ----
+    // ---- Reverse: real audio ----
     playReverseSound() {
-        this._ensureContext();
-        if (!this.ctx) return;
-        const now = this.ctx.currentTime;
-
-        // Up sweep
-        const osc1 = this.ctx.createOscillator();
-        osc1.type = 'triangle';
-        osc1.frequency.setValueAtTime(200, now);
-        osc1.frequency.linearRampToValueAtTime(600, now + 0.15);
-        const g1 = this._createGain(0.2);
-        g1.gain.exponentialRampToValueAtTime(0.001, now + 0.2);
-        osc1.connect(g1);
-        g1.connect(this.ctx.destination);
-        osc1.start(now);
-        osc1.stop(now + 0.2);
-
-        // Down sweep
-        const osc2 = this.ctx.createOscillator();
-        osc2.type = 'triangle';
-        osc2.frequency.setValueAtTime(600, now + 0.12);
-        osc2.frequency.linearRampToValueAtTime(200, now + 0.3);
-        const g2 = this._createGain(0.2);
-        g2.gain.setValueAtTime(0.2 * this.masterVolume, now + 0.12);
-        g2.gain.exponentialRampToValueAtTime(0.001, now + 0.35);
-        osc2.connect(g2);
-        g2.connect(this.ctx.destination);
-        osc2.start(now + 0.12);
-        osc2.stop(now + 0.35);
-
+        this._playUrl('https://assets.mixkit.co/active_storage/sfx/2570/2570-preview.mp3', 0.45);
         this._playThemeAccent('reverse');
     }
 
-    // ---- Draw penalty (+2/+4): threatening impact ----
+    // ---- Draw penalty (+2/+4): real audio ----
     playDrawPenaltySound() {
-        this._ensureContext();
-        if (!this.ctx) return;
-        const now = this.ctx.currentTime;
-
-        // Impact thud
-        const osc = this.ctx.createOscillator();
-        osc.type = 'sine';
-        osc.frequency.setValueAtTime(100, now);
-        osc.frequency.exponentialRampToValueAtTime(30, now + 0.15);
-        const gain = this._createGain(0.6);
-        gain.gain.exponentialRampToValueAtTime(0.001, now + 0.2);
-        osc.connect(gain);
-        gain.connect(this.ctx.destination);
-        osc.start(now);
-        osc.stop(now + 0.2);
-
-        // Distorted crash
-        const noise = this._createNoise(0.15);
-        const filter = this._createFilter('lowpass', 800, 3);
-        const nGain = this._createGain(0.3);
-        nGain.gain.exponentialRampToValueAtTime(0.001, now + 0.15);
-        noise.connect(filter);
-        filter.connect(nGain);
-        nGain.connect(this.ctx.destination);
-        noise.start(now);
-        noise.stop(now + 0.15);
-
+        this._playUrl('https://assets.mixkit.co/active_storage/sfx/2573/2573-preview.mp3', 0.55);
         this._playThemeAccent('penalty');
     }
 
-    // ---- Win: triumphant arpeggio ----
+    // ---- Win: real audio fanfare ----
     playWinSound() {
-        this._ensureContext();
-        if (!this.ctx) return;
-        const now = this.ctx.currentTime;
-
-        const arpeggio = [523.25, 659.25, 783.99, 1046.5, 1318.5];
-        arpeggio.forEach((freq, i) => {
-            const osc = this.ctx.createOscillator();
-            osc.type = 'sine';
-            osc.frequency.setValueAtTime(freq, now);
-            const gain = this._createGain(0.25);
-            gain.gain.setValueAtTime(0.25 * this.masterVolume, now + i * 0.12);
-            gain.gain.exponentialRampToValueAtTime(0.001, now + i * 0.12 + 0.6);
-            osc.connect(gain);
-            gain.connect(this.ctx.destination);
-            osc.start(now + i * 0.12);
-            osc.stop(now + i * 0.12 + 0.6);
-
-            // Harmony
-            const osc2 = this.ctx.createOscillator();
-            osc2.type = 'triangle';
-            osc2.frequency.setValueAtTime(freq * 1.5, now);
-            const g2 = this._createGain(0.1);
-            g2.gain.setValueAtTime(0.1 * this.masterVolume, now + i * 0.12);
-            g2.gain.exponentialRampToValueAtTime(0.001, now + i * 0.12 + 0.5);
-            osc2.connect(g2);
-            g2.connect(this.ctx.destination);
-            osc2.start(now + i * 0.12);
-            osc2.stop(now + i * 0.12 + 0.5);
-        });
+        this._playUrl('https://assets.mixkit.co/active_storage/sfx/1435/1435-preview.mp3', 0.6);
     }
 
-    // ---- Coin earned: metallic clink ----
+    // ---- Coin earned: real audio ----
     playCoinSound() {
-        this._ensureContext();
-        if (!this.ctx) return;
-        const now = this.ctx.currentTime;
-
-        [2637, 3520].forEach((freq, i) => {
-            const osc = this.ctx.createOscillator();
-            osc.type = 'sine';
-            osc.frequency.setValueAtTime(freq, now);
-            const gain = this._createGain(0.15);
-            gain.gain.setValueAtTime(0.15 * this.masterVolume, now + i * 0.06);
-            gain.gain.exponentialRampToValueAtTime(0.001, now + i * 0.06 + 0.2);
-            osc.connect(gain);
-            gain.connect(this.ctx.destination);
-            osc.start(now + i * 0.06);
-            osc.stop(now + i * 0.06 + 0.2);
-        });
+        this._playUrl('https://assets.mixkit.co/active_storage/sfx/888/888-preview.mp3', 0.45);
     }
 
     // ---- Purchase: ka-ching ----
@@ -605,141 +422,31 @@ export class SoundManager {
     }
 
     playEmotePopSound() {
-        this._ensureContext();
-        if (!this.ctx) return;
-        const now = this.ctx.currentTime;
-        const osc = this.ctx.createOscillator();
-        osc.type = 'sine';
-        osc.frequency.setValueAtTime(420, now);
-        osc.frequency.exponentialRampToValueAtTime(900, now + 0.12);
-        const gain = this._createGain(0.35);
-        gain.gain.exponentialRampToValueAtTime(0.001, now + 0.14);
-        osc.connect(gain);
-        gain.connect(this.ctx.destination);
-        osc.start(now);
-        osc.stop(now + 0.14);
+        this._playUrl('https://assets.mixkit.co/active_storage/sfx/2568/2568-preview.mp3', 0.35);
     }
 
     playComboSound(level = 2) {
-        this._ensureContext();
-        if (!this.ctx) return;
-        const now = this.ctx.currentTime;
-        const freqs = level >= 3 ? [440, 554.37, 659.25, 880] : [523.25, 659.25, 783.99];
-        freqs.forEach((f, idx) => {
-            const osc = this.ctx.createOscillator();
-            osc.type = 'triangle';
-            osc.frequency.setValueAtTime(f, now + idx * 0.08);
-            const gain = this._createGain(0.4);
-            gain.gain.setValueAtTime(0.4 * this.masterVolume, now + idx * 0.08);
-            gain.gain.exponentialRampToValueAtTime(0.001, now + idx * 0.08 + 0.32);
-            osc.connect(gain);
-            gain.connect(this.ctx.destination);
-            osc.start(now + idx * 0.08);
-            osc.stop(now + idx * 0.08 + 0.32);
-        });
+        this._playUrl('https://assets.mixkit.co/active_storage/sfx/270/270-preview.mp3', 0.5);
     }
 
     playJumpInSound() {
-        this._ensureContext();
-        if (!this.ctx) return;
-        const now = this.ctx.currentTime;
-        const osc = this.ctx.createOscillator();
-        osc.type = 'sawtooth';
-        osc.frequency.setValueAtTime(280, now);
-        osc.frequency.exponentialRampToValueAtTime(1100, now + 0.18);
-        const filter = this._createFilter('bandpass', 850, 2);
-        const gain = this._createGain(0.45);
-        gain.gain.exponentialRampToValueAtTime(0.001, now + 0.22);
-        osc.connect(filter);
-        filter.connect(gain);
-        gain.connect(this.ctx.destination);
-        osc.start(now);
-        osc.stop(now + 0.22);
+        this._playUrl('https://assets.mixkit.co/active_storage/sfx/2568/2568-preview.mp3', 0.5);
     }
 
     playTimerWarningSound() {
-        this._ensureContext();
-        if (!this.ctx) return;
-        const now = this.ctx.currentTime;
-        // Urgent ticking
-        const osc = this.ctx.createOscillator();
-        osc.type = 'square';
-        osc.frequency.setValueAtTime(1200, now);
-        const gain = this._createGain(0.12);
-        gain.gain.exponentialRampToValueAtTime(0.001, now + 0.06);
-        osc.connect(gain);
-        gain.connect(this.ctx.destination);
-        osc.start(now);
-        osc.stop(now + 0.06);
+        this._playUrl('https://assets.mixkit.co/active_storage/sfx/2568/2568-preview.mp3', 0.35);
     }
 
     playSwapSound() {
-        this._ensureContext();
-        if (!this.ctx) return;
-        const now = this.ctx.currentTime;
-        // Whoosh swap
-        [400, 800, 400].forEach((freq, i) => {
-            const osc = this.ctx.createOscillator();
-            osc.type = 'triangle';
-            osc.frequency.setValueAtTime(freq, now + i * 0.1);
-            const gain = this._createGain(0.15);
-            gain.gain.setValueAtTime(0.15 * this.masterVolume, now + i * 0.1);
-            gain.gain.exponentialRampToValueAtTime(0.001, now + i * 0.1 + 0.15);
-            osc.connect(gain);
-            gain.connect(this.ctx.destination);
-            osc.start(now + i * 0.1);
-            osc.stop(now + i * 0.1 + 0.15);
-        });
+        this._playUrl('https://assets.mixkit.co/active_storage/sfx/2572/2572-preview.mp3', 0.5);
     }
 
     playGameStartSound() {
-        this._ensureContext();
-        if (!this.ctx) return;
-        const now = this.ctx.currentTime;
-        // Energetic ascending fanfare
-        const notes = [392.00, 440.00, 523.25, 587.33, 659.25, 783.99];
-        notes.forEach((freq, i) => {
-            const osc = this.ctx.createOscillator();
-            osc.type = i < 3 ? 'triangle' : 'square';
-            osc.frequency.setValueAtTime(freq, now + i * 0.08);
-            const gain = this._createGain(0.22);
-            gain.gain.setValueAtTime(0.22 * this.masterVolume, now + i * 0.08);
-            gain.gain.exponentialRampToValueAtTime(0.001, now + i * 0.08 + 0.35);
-            osc.connect(gain);
-            gain.connect(this.ctx.destination);
-            osc.start(now + i * 0.08);
-            osc.stop(now + i * 0.08 + 0.35);
-        });
-        // Bass note
-        const bass = this.ctx.createOscillator();
-        bass.type = 'sine';
-        bass.frequency.setValueAtTime(130.81, now);
-        const bGain = this._createGain(0.3);
-        bGain.gain.exponentialRampToValueAtTime(0.001, now + 0.6);
-        bass.connect(bGain);
-        bGain.connect(this.ctx.destination);
-        bass.start(now);
-        bass.stop(now + 0.6);
+        this._playUrl('https://assets.mixkit.co/active_storage/sfx/1435/1435-preview.mp3', 0.5);
     }
 
     playLoseSound() {
-        this._ensureContext();
-        if (!this.ctx) return;
-        const now = this.ctx.currentTime;
-        // Descending sad tones
-        const notes = [523.25, 440.00, 349.23, 261.63];
-        notes.forEach((freq, i) => {
-            const osc = this.ctx.createOscillator();
-            osc.type = 'sine';
-            osc.frequency.setValueAtTime(freq, now + i * 0.2);
-            const gain = this._createGain(0.2);
-            gain.gain.setValueAtTime(0.2 * this.masterVolume, now + i * 0.2);
-            gain.gain.exponentialRampToValueAtTime(0.001, now + i * 0.2 + 0.5);
-            osc.connect(gain);
-            gain.connect(this.ctx.destination);
-            osc.start(now + i * 0.2);
-            osc.stop(now + i * 0.2 + 0.5);
-        });
+        this._playUrl('https://assets.mixkit.co/active_storage/sfx/2955/2955-preview.mp3', 0.5);
     }
 
     startBgm() {

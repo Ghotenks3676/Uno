@@ -17,6 +17,7 @@ export class UnoRoom extends Room {
     this.botUnoTimers = new Map();
     this.botChallengeTimer = null;
     this.turnDrawnCard = null;
+    this.lastDraw4PlayerId = null;
     this.missedTurns = new Map();
     this.playerStatsMap = new Map();
 
@@ -25,6 +26,7 @@ export class UnoRoom extends Room {
     this.onMessage('pass_turn', (client) => this.handlePassTurn(client));
     this.onMessage('call_uno', (client) => this.handleCallUno(client));
     this.onMessage('challenge_uno', (client, message) => this.handleChallengeUno(client, message));
+    this.onMessage('challenge_draw4', (client, message) => this.handleChallengeDraw4(client, message));
     this.onMessage('choose_color', (client, message) => this.handleChooseColor(client, message));
     this.onMessage('toggle_ready', (client) => this.handleToggleReady(client));
     this.onMessage('set_deck_theme', (client, message) => this.handleSetDeckTheme(client, message));
@@ -407,6 +409,27 @@ export class UnoRoom extends Room {
         this.broadcast('hands_rotated', {});
       }
 
+      // Track +4 and prompt recipient if draw4Challenge is enabled
+      if (card.value === 'wild_draw4') {
+        this.lastDraw4PlayerId = playerId;
+        if (this.state.houseRules?.draw4Challenge) {
+          const nextPlayerId = this.state.playerOrder[this.state.currentPlayerIndex];
+          const nextPlayer = this.state.players.get(nextPlayerId);
+          if (nextPlayer && !nextPlayer.isBot) {
+            const nextClient = this.clients.find(c => this.getPlayerIdBySession(c.sessionId) === nextPlayerId);
+            if (nextClient) {
+              nextClient.send('prompt_challenge_draw4', {
+                targetId: playerId,
+                targetName: player.name,
+                stackCount: this.state.stackCount
+              });
+            }
+          }
+        }
+      } else {
+        this.lastDraw4PlayerId = null;
+      }
+
       // If human player just reached 1 card and has NOT called UNO yet, schedule bot challenge!
       if (!player.isBot && player.cardCount === 1 && !player.hasCalledUno) {
         this.scheduleBotChallengeHuman(playerId);
@@ -591,6 +614,51 @@ export class UnoRoom extends Room {
     }
   }
 
+  handleChallengeDraw4(client, message) {
+    if (this.state.phase !== 'playing') return;
+    const challengerId = this.getPlayerIdBySession(client.sessionId);
+    if (!challengerId || !this.lastDraw4PlayerId) return;
+
+    const challenger = this.state.players.get(challengerId);
+    const target = this.state.players.get(this.lastDraw4PlayerId);
+    if (!challenger || !target) return;
+
+    // Only the player whose turn it currently is (recipient of +4) can challenge
+    const currentPlayerId = this.state.playerOrder[this.state.currentPlayerIndex];
+    if (challengerId !== currentPlayerId) return;
+
+    this.resetAfk(challengerId);
+
+    const wasBluff = this.game.checkDraw4Bluff(this.lastDraw4PlayerId);
+
+    if (wasBluff) {
+      // Bluff! The +4 player draws 4 cards instead
+      this.game.forceDrawCards(this.lastDraw4PlayerId, 4);
+      // Remove the pending stack for the challenger
+      this.state.stackCount = 0;
+      this.state.stackActive = false;
+      this.broadcastAction(`🎭 ${challenger.name} desafiou o +4 de ${target.name} e estava certo! ${target.name} compra 4 cartas!`, 'warning');
+    } else {
+      // Not a bluff! Challenger draws 6 (4 + 2 penalty) and passes turn
+      this.game.forceDrawCards(challengerId, 6);
+      this.state.stackCount = 0;
+      this.state.stackActive = false;
+      this.game.nextTurn();
+      this.broadcastAction(`✅ ${challenger.name} desafiou o +4 mas era legítimo! ${challenger.name} compra 6 cartas de penalidade!`, 'warning');
+    }
+
+    this.broadcast('draw4_challenged', {
+      challengerId,
+      targetId: this.lastDraw4PlayerId,
+      challengerName: challenger.name,
+      targetName: target.name,
+      wasBluff
+    });
+
+    this.lastDraw4PlayerId = null;
+    this.afterTurn();
+  }
+
   handleChooseColor(client, message) {
     // Color is handled in play_card with chosenColor
   }
@@ -598,6 +666,7 @@ export class UnoRoom extends Room {
   afterTurn() {
     this.turnDrawnCard = null;
     if (this.state.phase === 'finished') {
+      this.lastDraw4PlayerId = null;
       this.stopTurnTimer();
       const winner = this.state.players.get(this.state.winnerId);
       const isTeam = this.state.houseRules?.teamMode;

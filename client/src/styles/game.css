@@ -137,7 +137,8 @@
   display: flex;
   gap: 2.5rem;
   align-items: center;
-  z-index: 5;
+  z-index: 25;
+  pointer-events: auto;
 }
 
 /* Discard Pile */
@@ -623,57 +624,56 @@
 /* Duplicate stack tag on card */
 .duplicate-tag {
   position: absolute;
-  top: -8px;
-  right: -6px;
-  background: #FFC72C;
-  border: 2px solid #FFFFFF;
+  top: -5px;
+  right: -4px;
+  background: rgba(255, 199, 44, 0.92);
+  border: 1.5px solid #FFFFFF;
   color: #120900;
-  font-size: 0.72rem;
+  font-size: 0.58rem;
   font-weight: 900;
-  padding: 3px 8px;
-  border-radius: 12px;
+  padding: 1.5px 5px;
+  border-radius: 8px;
   cursor: pointer;
   z-index: 30;
-  box-shadow: 0 3px 10px rgba(0, 0, 0, 0.5), 0 0 10px rgba(255, 199, 44, 0.6);
-  transition: transform 0.15s, background 0.15s, box-shadow 0.15s;
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.35);
+  transition: transform 0.15s, background 0.15s;
   pointer-events: auto;
   user-select: none;
   white-space: nowrap;
+  opacity: 0.88;
 }
 
 .duplicate-tag:hover, .duplicate-tag:active {
-  transform: scale(1.18);
+  transform: scale(1.12);
   background: #FFE066;
-  box-shadow: 0 4px 14px rgba(255, 199, 44, 0.9);
+  opacity: 1;
 }
 
-/* Bottom stack selector pill on cards with duplicates */
 .stack-bottom-pill {
   position: absolute;
-  bottom: 4px;
+  bottom: 2px;
   left: 50%;
   transform: translateX(-50%);
-  background: rgba(18, 14, 28, 0.92);
-  border: 1.5px solid #FFC72C;
+  background: rgba(18, 14, 28, 0.82);
+  border: 1px solid rgba(255, 199, 44, 0.6);
   color: #FFC72C;
-  font-size: 0.62rem;
+  font-size: 0.52rem;
   font-weight: 800;
-  padding: 1px 7px;
-  border-radius: 9px;
+  padding: 0px 5px;
+  border-radius: 6px;
   white-space: nowrap;
   pointer-events: auto;
   cursor: pointer;
   z-index: 25;
-  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.5);
-  transition: transform 0.15s ease, background 0.15s ease;
+  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.3);
+  transition: transform 0.15s ease, opacity 0.15s ease;
   letter-spacing: 0.2px;
+  opacity: 0.7;
 }
 
 .stack-bottom-pill:hover, .stack-bottom-pill:active {
-  background: #FFC72C;
-  color: #1a0f00;
-  transform: translateX(-50%) scale(1.08);
-  box-shadow: 0 0 10px rgba(255, 199, 44, 0.8);
+  opacity: 1;
+  transform: translateX(-50%) scale(1.05);
 }
 
 /* Opponents Area */
@@ -824,6 +824,11 @@
   align-items: center;
   z-index: 20;
   padding-bottom: 12px;
+  pointer-events: none;
+}
+
+.local-player-area > * {
+  pointer-events: auto;
 }
 
 .local-info {
@@ -2455,9 +2460,18 @@
   scrollbar-width: none;
   -ms-overflow-style: none;
   display: flex;
-  justify-content: center;
+  justify-content: safe center;
   align-items: flex-end;
   padding-bottom: 4px;
+  pointer-events: none;
+}
+
+.hand-scroll-wrapper .hand {
+  pointer-events: none;
+}
+
+.hand-scroll-wrapper .hand .card {
+  pointer-events: auto;
 }
 
 .hand-scroll-wrapper::-webkit-scrollbar {
@@ -2500,9 +2514,10 @@
   position: absolute;
   pointer-events: none;
   z-index: 120;
-  font-size: 2.3rem;
-  filter: drop-shadow(0 4px 8px rgba(0, 0, 0, 0.6));
-  animation: emote-float-up 2.2s cubic-bezier(0.1, 0.8, 0.2, 1) forwards;
+  font-size: 2rem;
+  filter: drop-shadow(0 3px 6px rgba(0, 0, 0, 0.4));
+  animation: emote-float-up 2.5s ease-in-out forwards;
+  will-change: transform, opacity;
 }
 
 /* Combo Popup Banner */
@@ -2550,14 +2565,17 @@
   display: flex;
   align-items: center;
   justify-content: center;
-  gap: 0;
-  max-width: 140px;
+  flex-wrap: wrap;
+  gap: 2px;
+  max-width: min(180px, 40vw);
+  padding: 3px;
 }
 
 .teammate-hand-preview .card {
-  transform: scale(0.36);
-  transform-origin: center center;
-  margin-left: -34px;
+  transform: scale(0.28);
+  transform-origin: top left;
+  margin: -28px -18px;
+  pointer-events: none;
 }
 
 .teammate-hand-preview .card:first-child {
@@ -2675,3 +2693,62 @@
 }
 
 
+
+/* ========== Event Banner Overlays (7/0 Rules, +4 Challenge) ========== */
+.event-banner-overlay {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 100%;
+  height: 100%;
+  background: rgba(0, 0, 0, 0.55);
+  backdrop-filter: blur(4px);
+  -webkit-backdrop-filter: blur(4px);
+  z-index: 180;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  pointer-events: none;
+}
+
+.event-banner {
+  background: rgba(253, 245, 230, 0.97);
+  border: 2.5px solid #3B82F6;
+  border-radius: 22px;
+  padding: 1.5rem 2rem;
+  max-width: min(88vw, 360px);
+  text-align: center;
+  box-shadow: 0 16px 50px rgba(0, 0, 0, 0.5), 0 0 30px rgba(59, 130, 246, 0.3);
+  font-family: var(--font-main);
+}
+
+.event-banner-icon {
+  font-size: 2.5rem;
+  margin-bottom: 0.5rem;
+}
+
+.event-banner-title {
+  font-size: 1.4rem;
+  font-weight: 900;
+  color: #3B82F6;
+  letter-spacing: 1px;
+  margin-bottom: 0.4rem;
+}
+
+.event-banner-desc {
+  font-size: 0.92rem;
+  color: #3D2D1D;
+  line-height: 1.4;
+}
+
+.event-banner-rule {
+  margin-top: 0.6rem;
+  background: rgba(59, 130, 246, 0.12);
+  color: #3B82F6;
+  font-size: 0.72rem;
+  font-weight: 800;
+  padding: 0.2rem 0.8rem;
+  border-radius: 10px;
+  display: inline-block;
+  letter-spacing: 0.5px;
+}

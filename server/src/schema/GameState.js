@@ -55,7 +55,7 @@ export class HouseRulesSchema extends Schema {
     super();
     this.jumpIn = true;
     this.sevenZero = false;
-    this.draw4Challenge = false;
+    this.draw4Challenge = true;
     this.blitzTimer = false;
     this.teamMode = false;
   }

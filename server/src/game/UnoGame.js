@@ -11,6 +11,7 @@ export class UnoGame {
     this.state = state;
     this.CardSchema = CardSchemaClass || CardSchema;
     this.deck = new Deck();
+    this.lastColorBeforeWild = null;
   }
 
   /**
@@ -61,6 +62,7 @@ export class UnoGame {
     this.state.stackActive = false;
     this.state.winnerId = '';
     this.state.phase = 'playing';
+    this.lastColorBeforeWild = null;
   }
 
   createCardSchema(card, deckTheme = 'default') {
@@ -211,6 +213,7 @@ export class UnoGame {
     // Set current color based on the last card played (or chosenColor if wild)
     const lastCard = cardsToPlay[cardsToPlay.length - 1];
     if (lastCard.color === 'wild') {
+      this.lastColorBeforeWild = this.state.currentColor;
       this.state.currentColor = chosenColor || 'red';
     } else {
       this.state.currentColor = lastCard.color;
@@ -495,5 +498,26 @@ export class UnoGame {
 
     const winner = this.state.players.get(this.state.winnerId);
     if (winner) winner.score += totalScore;
+  }
+
+  /**
+   * Check if the last +4 play was a bluff (player had a card matching the previous color)
+   */
+  checkDraw4Bluff(lastPlayerId) {
+    const player = this.state.players.get(lastPlayerId);
+    if (!player) return false;
+
+    const prevColor = this.lastColorBeforeWild;
+    if (!prevColor) return false;
+
+    let hasMatchingColor = false;
+    for (let i = 0; i < player.cards.length; i++) {
+      if (player.cards[i].color === prevColor) {
+        hasMatchingColor = true;
+        break;
+      }
+    }
+
+    return hasMatchingColor;
   }
 }

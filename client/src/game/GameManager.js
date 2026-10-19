@@ -13,7 +13,10 @@ import {
   animateGalaxyImpact,
   animateFirebirdStar,
   animateGyojinKarate,
-  animateSogekingWild
+  animateSogekingWild,
+  animateHandSwap,
+  animateHandsRotated,
+  animateDraw4Challenge
 } from './AnimationManager.js';
 import { SoundManager } from '../audio/SoundManager.js';
 import CoinManager from './CoinManager.js';
@@ -201,6 +204,8 @@ export class GameManager {
         this.soundManager.playDrawSound();
         this.selectedCardOrder = [];
         this.updateStackPlayBar();
+      } else {
+        this.showToast('Aguarde a sua vez para comprar cartas!', 'info');
       }
     });
 
@@ -438,13 +443,27 @@ export class GameManager {
     });
 
     this.room.onMessage('hand_swapped', (data) => {
-      this.soundManager.playTurnSound();
-      this.showToast(`🔄 Mãos trocadas entre ${data.player1Name} e ${data.player2Name}!`, 'info');
+      this.soundManager.playSwapSound();
+      const p1 = this.room.state.players.get(data.player1Id);
+      const p2 = this.room.state.players.get(data.player2Id);
+      const p1Name = p1 ? p1.name : 'Jogador';
+      const p2Name = p2 ? p2.name : 'Jogador';
+      animateHandSwap(this.container, p1Name, p2Name);
     });
 
     this.room.onMessage('hands_rotated', (data) => {
-      this.soundManager.playReverseSound();
-      this.showToast(`🔄 Regra do 0: Todas as mãos foram rodadas!`, 'warning');
+      this.soundManager.playSwapSound();
+      animateHandsRotated(this.container);
+    });
+
+    // +4 Bluff Challenge prompt from server
+    this.room.onMessage('prompt_challenge_draw4', (data) => {
+      this.showDraw4ChallengePrompt(data);
+    });
+
+    // +4 Challenge result
+    this.room.onMessage('draw4_challenged', (data) => {
+      animateDraw4Challenge(this.container, data.challengerName, data.wasBluff);
     });
 
     this.room.onMessage('card_played', (data) => {
@@ -648,6 +667,62 @@ export class GameManager {
         }
       });
     });
+  }
+
+  showDraw4ChallengePrompt(data) {
+    const container = this.container.querySelector('#seven-swap-container');
+    if (!container) return;
+
+    container.innerHTML = `
+      <div class="seven-swap-overlay">
+        <div class="seven-swap-card" style="border-color: #EF4444;">
+          <div class="seven-swap-title" style="color: #EF4444;">🎭 Desafiar o +4?</div>
+          <div class="seven-swap-desc">
+            <strong>${data.targetName}</strong> jogou um <strong>+4</strong> contra você!<br>
+            Se achar que foi blefe (ele tinha cartas da cor anterior), desafie!
+          </div>
+          <div class="seven-swap-desc" style="font-size: 0.75rem; opacity: 0.7; margin-top: 4px;">
+            ⚠️ Se o +4 for legítimo, você compra <strong>6 cartas</strong> em vez de 4.
+          </div>
+          <div style="display: flex; gap: 0.6rem; justify-content: center; margin-top: 0.5rem;">
+            <button class="btn-swap-target" id="btn-challenge-draw4" style="background: #EF4444; flex: 1;">
+              🎭 Desafiar!
+            </button>
+            <button class="btn-swap-target" id="btn-accept-draw4" style="background: #6B7280; flex: 1;">
+              😔 Aceitar +${data.stackCount || 4}
+            </button>
+          </div>
+        </div>
+      </div>
+    `;
+
+    const btnChallenge = container.querySelector('#btn-challenge-draw4');
+    const btnAccept = container.querySelector('#btn-accept-draw4');
+
+    if (btnChallenge) {
+      btnChallenge.addEventListener('click', () => {
+        this.room.send('challenge_draw4', { targetId: data.targetId });
+        this.soundManager.playTurnSound();
+        container.innerHTML = '';
+      });
+    }
+
+    if (btnAccept) {
+      btnAccept.addEventListener('click', () => {
+        // Just draw the cards normally (pass turn / draw)
+        this.room.send('draw_card');
+        this.soundManager.playDrawSound();
+        container.innerHTML = '';
+      });
+    }
+
+    // Auto-dismiss after 10 seconds
+    setTimeout(() => {
+      if (container.querySelector('#btn-accept-draw4')) {
+        this.room.send('draw_card');
+        container.innerHTML = '';
+      }
+    }, 10000);
   }
 
   handleCardDrawn(data) {
@@ -1138,13 +1213,15 @@ export class GameManager {
 
     // Dynamically calculate negative margin so all cards fit without clipping or overflow
     const cardWidth = isMobile ? (window.innerWidth <= 420 ? 68 : 72) : 85;
-    const maxHandWidth = Math.min(window.innerWidth - (isMobile ? 16 : 60), isMobile ? 520 : 860);
+    const maxHandWidth = Math.min(window.innerWidth - (isMobile ? 16 : 80), isMobile ? 540 : 1240);
     let cardMargin = isMobile ? -30 : -22;
     if (count > 1) {
       const naturalWidth = cardWidth + (count - 1) * (cardWidth + cardMargin);
       if (naturalWidth > maxHandWidth) {
         const step = (maxHandWidth - cardWidth) / (count - 1);
-        cardMargin = Math.min(-14, Math.floor(step - cardWidth));
+        const minStep = isMobile ? 20 : 28;
+        const actualStep = Math.max(minStep, step);
+        cardMargin = Math.min(-14, Math.floor(actualStep - cardWidth));
       }
     }
 

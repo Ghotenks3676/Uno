@@ -15,6 +15,8 @@ export class GameOverScreen {
       soundManager.playLoseSound();
     }
 
+    const winner = state.players.get(state.winnerId);
+
     // Sort players by cardCount ascending (winner = 0 cards first)
     const sortedPlayers = [];
     state.players.forEach(p => sortedPlayers.push(p));
