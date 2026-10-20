@@ -38,6 +38,7 @@ export class UnoRoom extends Room {
     this.onMessage('jump_in', (client, message) => this.handleJumpIn(client, message));
     this.onMessage('swap_hand_seven', (client, message) => this.handleSwapHandSeven(client, message));
     this.onMessage('send_emote', (client, message) => this.handleSendEmote(client, message));
+    this.onMessage('suggest_card', (client, message) => this.handleSuggestCard(client, message));
   }
 
   onJoin(client, options) {
@@ -663,6 +664,33 @@ export class UnoRoom extends Room {
     // Color is handled in play_card with chosenColor
   }
 
+  handleSuggestCard(client, message) {
+    if (this.state.phase !== 'playing') return;
+    const senderId = this.getPlayerIdBySession(client.sessionId);
+    const targetId = message?.targetId;
+    if (!senderId || !targetId) return;
+
+    const sender = this.state.players.get(senderId);
+    const target = this.state.players.get(targetId);
+    if (!sender || !target) return;
+
+    // Both must be on the same team
+    if (!this.state.houseRules?.teamMode || sender.teamId !== target.teamId) return;
+
+    this.resetAfk(senderId);
+    const cardName = message.cardName || `${message.cardColor} ${message.cardValue}`;
+    this.broadcastAction(`💡 ${sender.name} sugeriu que ${target.name} jogue ${cardName}!`, 'info');
+
+    this.broadcast('partner_card_suggested', {
+      senderId,
+      senderName: sender.name,
+      targetId,
+      targetName: target.name,
+      cardId: message.cardId,
+      cardName
+    });
+  }
+
   afterTurn() {
     this.turnDrawnCard = null;
     if (this.state.phase === 'finished') {
@@ -686,9 +714,19 @@ export class UnoRoom extends Room {
       sortedPlayers.forEach((p, idx) => {
         if (!p.isBot) {
           const isWinner = isTeam ? (p.teamId === winningTeam) : (p.id === this.state.winnerId);
-          const coinsEarned = isWinner ? 150 : (idx === 1 ? 60 : 25);
+          // Base reward: Team victory or 1st place gets 150 coins; 2nd gets 60; participation gets 30
+          const baseCoins = isWinner ? 150 : (isTeam ? 40 : (idx === 1 ? 60 : 30));
           const stats = this.playerStatsMap.get(p.id) || { cardsPlayed: 0, biggestStack: 0, unoCalls: 0 };
-          userDatabase.recordGameStats(p.id, isWinner, coinsEarned, stats);
+          
+          // Individual performance bonus:
+          // Cards played bonus (up to 25), stack bonus, and UNO call bonus
+          const cardBonus = Math.min(25, (stats.cardsPlayed || 0) * 2);
+          const stackBonus = (stats.biggestStack || 0) >= 2 ? (stats.biggestStack * 5) : 0;
+          const unoBonus = (stats.unoCalls || 0) > 0 ? 15 : 0;
+          const individualBonus = cardBonus + stackBonus + unoBonus;
+
+          const totalCoins = baseCoins + individualBonus;
+          userDatabase.recordGameStats(p.id, isWinner, totalCoins, stats);
         }
       });
       this.playerStatsMap.clear();

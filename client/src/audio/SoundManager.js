@@ -78,52 +78,52 @@ export class SoundManager {
 
     // ---- Card sound: real audio ----
     playCardSound() {
-        this._playUrl('https://assets.mixkit.co/active_storage/sfx/2571/2571-preview.mp3', 0.5);
+        this._playUrl('/sounds/card_play.mp3', 0.6);
         this._playThemeAccent('card');
     }
 
     // ---- Draw card: real audio ----
     playDrawSound() {
-        this._playUrl('https://assets.mixkit.co/active_storage/sfx/2572/2572-preview.mp3', 0.4);
+        this._playUrl('/sounds/card_draw.mp3', 0.5);
     }
 
     // ---- Turn notification: real audio ----
     playTurnSound() {
-        this._playUrl('https://assets.mixkit.co/active_storage/sfx/2568/2568-preview.mp3', 0.3);
+        this._playUrl('/sounds/turn.mp3', 0.4);
     }
 
     // ---- UNO call: real audio ----
     playUnoSound() {
-        this._playUrl('https://assets.mixkit.co/active_storage/sfx/2000/2000-preview.mp3', 0.6);
+        this._playUrl('/sounds/uno.mp3', 0.7);
         this._playThemeAccent('uno');
     }
 
     // ---- Skip: real audio ----
     playSkipSound() {
-        this._playUrl('https://assets.mixkit.co/active_storage/sfx/2569/2569-preview.mp3', 0.45);
+        this._playUrl('/sounds/select.mp3', 0.5);
         this._playThemeAccent('skip');
     }
 
     // ---- Reverse: real audio ----
     playReverseSound() {
-        this._playUrl('https://assets.mixkit.co/active_storage/sfx/2570/2570-preview.mp3', 0.45);
+        this._playUrl('/sounds/card_draw.mp3', 0.5);
         this._playThemeAccent('reverse');
     }
 
     // ---- Draw penalty (+2/+4): real audio ----
     playDrawPenaltySound() {
-        this._playUrl('https://assets.mixkit.co/active_storage/sfx/2573/2573-preview.mp3', 0.55);
+        this._playUrl('/sounds/penalty.mp3', 0.6);
         this._playThemeAccent('penalty');
     }
 
     // ---- Win: real audio fanfare ----
     playWinSound() {
-        this._playUrl('https://assets.mixkit.co/active_storage/sfx/1435/1435-preview.mp3', 0.6);
+        this._playUrl('/sounds/win.mp3', 0.7);
     }
 
     // ---- Coin earned: real audio ----
     playCoinSound() {
-        this._playUrl('https://assets.mixkit.co/active_storage/sfx/888/888-preview.mp3', 0.45);
+        this._playUrl('/sounds/coin.mp3', 0.5);
     }
 
     // ---- Purchase: ka-ching ----
@@ -422,31 +422,35 @@ export class SoundManager {
     }
 
     playEmotePopSound() {
-        this._playUrl('https://assets.mixkit.co/active_storage/sfx/2568/2568-preview.mp3', 0.35);
+        this._playUrl('/sounds/select.mp3', 0.4);
     }
 
     playComboSound(level = 2) {
-        this._playUrl('https://assets.mixkit.co/active_storage/sfx/270/270-preview.mp3', 0.5);
+        this._playUrl('/sounds/penalty.mp3', 0.6);
     }
 
     playJumpInSound() {
-        this._playUrl('https://assets.mixkit.co/active_storage/sfx/2568/2568-preview.mp3', 0.5);
+        this._playUrl('/sounds/select.mp3', 0.5);
     }
 
     playTimerWarningSound() {
-        this._playUrl('https://assets.mixkit.co/active_storage/sfx/2568/2568-preview.mp3', 0.35);
+        this._playUrl('/sounds/timer.mp3', 0.45);
     }
 
     playSwapSound() {
-        this._playUrl('https://assets.mixkit.co/active_storage/sfx/2572/2572-preview.mp3', 0.5);
+        this._playUrl('/sounds/card_draw.mp3', 0.5);
     }
 
     playGameStartSound() {
-        this._playUrl('https://assets.mixkit.co/active_storage/sfx/1435/1435-preview.mp3', 0.5);
+        this._playUrl('/sounds/turn.mp3', 0.5);
     }
 
     playLoseSound() {
-        this._playUrl('https://assets.mixkit.co/active_storage/sfx/2955/2955-preview.mp3', 0.5);
+        this._playUrl('/sounds/lose.mp3', 0.6);
+    }
+
+    playHintSound() {
+        this._playUrl('/sounds/notification.mp3', 0.55);
     }
 
     startBgm() {

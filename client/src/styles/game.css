@@ -2338,6 +2338,23 @@
   .firebird-penalty { font-size: 1.6rem !important; }
   .gyojin-title { font-size: 2.4rem !important; }
   .sogeking-title { font-size: 2.4rem !important; }
+
+  /* 2v2 Teammate Preview Mobile */
+  .teammate-mini-card {
+    width: 24px;
+    height: 35px;
+  }
+  .teammate-mini-oval {
+    width: 15px;
+    height: 20px;
+  }
+  .teammate-mini-val {
+    font-size: 0.62rem;
+  }
+  .teammate-hint-instruction {
+    font-size: 0.58rem;
+    padding: 1px 6px;
+  }
 }
 
 @media (max-width: 420px) {
@@ -2561,25 +2578,169 @@
   letter-spacing: 0.3px;
 }
 
+/* 2v2 Teammate Hand Container & Single Horizontal Strip */
+.teammate-hand-container {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 3px;
+  margin-top: 4px;
+  z-index: 20;
+  pointer-events: auto;
+}
+
+.teammate-hint-instruction {
+  font-size: 0.65rem;
+  font-weight: 800;
+  color: #FFC72C;
+  background: rgba(18, 14, 28, 0.88);
+  padding: 2px 8px;
+  border-radius: 10px;
+  border: 1px solid rgba(255, 199, 44, 0.6);
+  letter-spacing: 0.3px;
+  white-space: nowrap;
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.45);
+  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.7);
+  pointer-events: none;
+  animation: pulse-hint-badge 2s infinite ease-in-out;
+}
+
+@keyframes pulse-hint-badge {
+  0%, 100% { transform: scale(1); opacity: 0.95; }
+  50% { transform: scale(1.04); opacity: 1; border-color: rgba(255, 199, 44, 0.95); }
+}
+
 .teammate-hand-preview {
   display: flex;
   align-items: center;
   justify-content: center;
-  flex-wrap: wrap;
-  gap: 2px;
-  max-width: min(180px, 40vw);
-  padding: 3px;
+  flex-wrap: nowrap;
+  padding: 4px 6px;
+  max-width: min(88vw, 360px);
+  overflow-x: auto;
+  scrollbar-width: none;
 }
 
-.teammate-hand-preview .card {
-  transform: scale(0.28);
-  transform-origin: top left;
-  margin: -28px -18px;
+.teammate-hand-preview::-webkit-scrollbar {
+  display: none;
+}
+
+/* Teammate Mini Cards (Native 28x40px, face-up, right-side-up, crisp UNO look) */
+.teammate-mini-card {
+  width: 28px;
+  height: 40px;
+  border-radius: 6px;
+  border: 1.5px solid rgba(255, 255, 255, 0.88);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  box-shadow: 0 3px 8px rgba(0, 0, 0, 0.45);
+  transition: transform 0.16s cubic-bezier(0.16, 1, 0.3, 1), box-shadow 0.16s, z-index 0s;
+  position: relative;
+  flex-shrink: 0;
+  user-select: none;
+}
+
+.teammate-mini-card:hover {
+  transform: translateY(-8px) scale(1.22);
+  z-index: 50 !important;
+  box-shadow: 0 8px 18px rgba(0, 0, 0, 0.6), 0 0 12px #FFD700;
+  border-color: #FFD700;
+}
+
+.teammate-mini-card:active {
+  transform: translateY(-4px) scale(1.1);
+}
+
+.teammate-mini-card.color-red {
+  background: linear-gradient(135deg, #EF4444, #B91C1C);
+}
+
+.teammate-mini-card.color-blue {
+  background: linear-gradient(135deg, #3B82F6, #1D4ED8);
+}
+
+.teammate-mini-card.color-green {
+  background: linear-gradient(135deg, #10B981, #047857);
+}
+
+.teammate-mini-card.color-yellow {
+  background: linear-gradient(135deg, #F59E0B, #B45309);
+}
+
+.teammate-mini-card.color-wild {
+  background: linear-gradient(135deg, #EF4444 25%, #3B82F6 25% 50%, #10B981 50% 75%, #F59E0B 75%);
+}
+
+.teammate-mini-oval {
+  width: 18px;
+  height: 24px;
+  background: #FFFFFF;
+  border-radius: 50%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  box-shadow: inset 0 1px 2px rgba(0, 0, 0, 0.25);
+  transform: rotate(-12deg);
+}
+
+.teammate-mini-val {
+  font-family: var(--font-main);
+  font-weight: 900;
+  font-size: 0.72rem;
+  line-height: 1;
+}
+
+.teammate-mini-card.color-red .teammate-mini-val { color: #DC2626; }
+.teammate-mini-card.color-blue .teammate-mini-val { color: #2563EB; }
+.teammate-mini-card.color-green .teammate-mini-val { color: #059669; }
+.teammate-mini-card.color-yellow .teammate-mini-val { color: #D97706; }
+.teammate-mini-card.color-wild .teammate-mini-val { color: #111827; }
+
+/* Highlight for Teammate-Suggested Card in Local Hand */
+.card.partner-suggested-card {
+  border-color: #FFD700 !important;
+  box-shadow: 0 0 24px rgba(255, 215, 0, 0.95), 0 0 45px rgba(255, 180, 0, 0.6), 0 12px 25px rgba(0, 0, 0, 0.6) !important;
+  animation: partner-suggested-pulse 1.3s infinite alternate ease-in-out !important;
+  transform: translateY(-26px) scale(1.08) !important;
+  z-index: 38 !important;
+}
+
+@keyframes partner-suggested-pulse {
+  0% {
+    transform: translateY(-24px) scale(1.06);
+    box-shadow: 0 0 20px rgba(255, 215, 0, 0.8), 0 0 35px rgba(255, 180, 0, 0.4);
+  }
+  100% {
+    transform: translateY(-34px) scale(1.12);
+    box-shadow: 0 0 34px rgba(255, 215, 0, 1), 0 0 55px rgba(255, 200, 0, 0.85);
+  }
+}
+
+.hint-card-badge {
+  position: absolute;
+  top: -14px;
+  left: 50%;
+  transform: translateX(-50%);
+  background: linear-gradient(135deg, #FFD700, #F59E0B);
+  color: #120900;
+  font-weight: 900;
+  font-size: 0.68rem;
+  padding: 2px 8px;
+  border-radius: 12px;
+  border: 1.5px solid #FFFFFF;
+  box-shadow: 0 3px 8px rgba(0, 0, 0, 0.5), 0 0 10px rgba(255, 215, 0, 0.8);
+  white-space: nowrap;
   pointer-events: none;
+  z-index: 40;
+  letter-spacing: 0.3px;
+  animation: float-badge 1.8s infinite ease-in-out;
 }
 
-.teammate-hand-preview .card:first-child {
-  margin-left: 0;
+@keyframes float-badge {
+  0%, 100% { transform: translateX(-50%) translateY(0); }
+  50% { transform: translateX(-50%) translateY(-3px); }
 }
 
 /* BGM Audio Toggle Button */

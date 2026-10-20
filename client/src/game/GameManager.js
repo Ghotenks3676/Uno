@@ -34,6 +34,7 @@ export class GameManager {
     this.lastTopCardId = null;
     this.selectedCardOrder = [];
     this.drawnCardInfo = null;
+    this.suggestedCardId = null;
 
     // Social, House Rules & Polish state
     this.handSortMode = 'default'; // 'default' | 'color' | 'value'
@@ -466,6 +467,27 @@ export class GameManager {
       animateDraw4Challenge(this.container, data.challengerName, data.wasBluff);
     });
 
+    // Teammate Card Suggestion (2v2 Mode)
+    this.room.onMessage('partner_card_suggested', (data) => {
+      if (data.targetId === this.localPlayerId) {
+        this.soundManager.playHintSound();
+        this.suggestedCardId = data.cardId;
+        this.showToast(`💡 ${data.senderName} sugeriu que você jogue ${data.cardName}!`, 'info');
+        // Force hand re-render so suggested card pulses prominently
+        this._lastHandKey = null;
+        if (this.room.state) {
+          const localPlayer = this.room.state.players.get(this.localPlayerId);
+          const topCard = this.room.state.discardPile.length > 0
+            ? this.room.state.discardPile[this.room.state.discardPile.length - 1]
+            : null;
+          const isMyTurn = this.room.state.playerOrder[this.room.state.currentPlayerIndex] === this.localPlayerId;
+          if (localPlayer) {
+            this.renderHand(localPlayer, isMyTurn, this.room.state, topCard);
+          }
+        }
+      }
+    });
+
     this.room.onMessage('card_played', (data) => {
       this.soundManager.playCardSound();
 
@@ -824,6 +846,9 @@ export class GameManager {
         this.selectedCardOrder = [];
         this.updateStackPlayBar();
       }
+      if (this.suggestedCardId && localPlayer && !localPlayer.cards.some(c => c.id === this.suggestedCardId)) {
+        this.suggestedCardId = null;
+      }
     }
 
     // Discard pile check
@@ -871,7 +896,11 @@ export class GameManager {
     let opponentsKey = `${currentPlayerId}_`;
     state.players.forEach(p => {
       if (p.id !== this.localPlayerId) {
-        opponentsKey += `${p.id}:${p.cardCount}:${p.hasCalledUno}:${p.isConnected}:${p.teamId || ''};`;
+        opponentsKey += `${p.id}:${p.cardCount}:${p.hasCalledUno}:${p.isConnected}:${p.teamId || ''}`;
+        if (p.cards && p.cards.length > 0) {
+          opponentsKey += `:${p.cards.map(c => c.id).join(',')}`;
+        }
+        opponentsKey += ';';
       }
     });
     if (this._lastOpponentsKey !== opponentsKey) {
@@ -887,7 +916,7 @@ export class GameManager {
         this.renderLocalInfo(localPlayer, isMyTurn);
       }
 
-      let handKey = `${isMyTurn}_${state.currentColor || ''}_${state.stackActive ? state.stackCount : 0}_${topCard?.id || ''}_${this.handSortMode}_`;
+      let handKey = `${isMyTurn}_${state.currentColor || ''}_${state.stackActive ? state.stackCount : 0}_${topCard?.id || ''}_${this.handSortMode}_sugg:${this.suggestedCardId || ''}_`;
       for (let i = 0; i < localPlayer.cards.length; i++) {
         const c = localPlayer.cards[i];
         handKey += `${c.id}:${c.color}:${c.value};`;
@@ -1099,16 +1128,9 @@ export class GameManager {
       const oppDeckTheme = opp.deckTheme || 'default';
       const oppThemeClass = oppDeckTheme === 'onepiece' ? 'theme-onepiece' : '';
 
-      // 2v2 Mode: Show partner cards FACE-UP so teammates can strategize together!
+      // 2v2 Mode: Show partner cards FACE-UP grouped neatly together so teammates can strategize and give hints!
       let cardsHtml = '';
-      if (isTeammate && opp.cards && opp.cards.length > 0) {
-        cardsHtml = '<div class="teammate-hand-preview" title="Cartas do seu parceiro">';
-        for (let c = 0; c < opp.cards.length; c++) {
-          const miniCardEl = createCardElement(opp.cards[c], true, false, oppDeckTheme);
-          cardsHtml += miniCardEl.outerHTML;
-        }
-        cardsHtml += '</div>';
-      } else {
+      if (!isTeammate) {
         cardsHtml = '<div class="opponent-cards">';
         const showCards = Math.min(opp.cardCount, 7);
         for (let c = 0; c < showCards; c++) {
@@ -1141,6 +1163,24 @@ export class GameManager {
         ${cardsHtml}
       `;
 
+      if (isTeammate && opp.cards && opp.cards.length > 0) {
+        const previewWrap = document.createElement('div');
+        previewWrap.className = 'teammate-hand-container';
+        previewWrap.innerHTML = `<span class="teammate-hint-instruction">💡 Toque numa carta para dar dica</span>`;
+
+        const previewStrip = document.createElement('div');
+        previewStrip.className = 'teammate-hand-preview';
+        previewStrip.title = 'Cartas do seu parceiro (Clique para dar dica)';
+
+        opp.cards.forEach((card, idx) => {
+          const miniEl = this.createTeammateMiniCard(card, oppId, idx);
+          previewStrip.appendChild(miniEl);
+        });
+
+        previewWrap.appendChild(previewStrip);
+        el.appendChild(previewWrap);
+      }
+
       if (isVulnerable) {
         el.style.cursor = 'pointer';
         el.addEventListener('click', () => {
@@ -1163,6 +1203,52 @@ export class GameManager {
       case 7: return ['bottom-left', 'left', 'top-left', 'top', 'top-right', 'right', 'bottom-right'];
       default: return Array(count).fill('top');
     }
+  }
+
+  suggestCardToPartner(partnerId, card) {
+    if (!this.room || !card) return;
+    this.soundManager.playHintSound();
+    const cardName = this.getCardName(card);
+    this.room.send('suggest_card', {
+      targetId: partnerId,
+      cardId: card.id,
+      cardColor: card.color,
+      cardValue: card.value,
+      cardName
+    });
+    this.showToast(`💡 Você sugeriu ${cardName} para seu parceiro!`, 'info');
+  }
+
+  createTeammateMiniCard(card, oppId, idx) {
+    const mini = document.createElement('div');
+    mini.className = `teammate-mini-card color-${card.color}`;
+    mini.dataset.cardId = card.id;
+    const cardName = this.getCardName(card);
+    mini.title = `💡 Sugerir jogar ${cardName}`;
+
+    if (idx > 0) {
+      mini.style.marginLeft = '-8px';
+    }
+
+    let displayVal = card.value;
+    if (card.value === 'skip') displayVal = '⊘';
+    else if (card.value === 'reverse') displayVal = '⇄';
+    else if (card.value === 'draw2') displayVal = '+2';
+    else if (card.value === 'wild') displayVal = '★';
+    else if (card.value === 'wild_draw4') displayVal = '+4';
+
+    mini.innerHTML = `
+      <div class="teammate-mini-oval">
+        <span class="teammate-mini-val">${displayVal}</span>
+      </div>
+    `;
+
+    mini.addEventListener('click', (e) => {
+      e.stopPropagation();
+      this.suggestCardToPartner(oppId, card);
+    });
+
+    return mini;
   }
 
   renderHand(localPlayer, isMyTurn, state, topCard) {
@@ -1268,6 +1354,15 @@ export class GameManager {
         if (this.drawnCardInfo.canPlay) {
           cardEl.classList.add('drawn-card-highlight');
         }
+      }
+
+      // Highlight card suggested by teammate (2v2 mode)
+      if (this.suggestedCardId && card.id === this.suggestedCardId) {
+        cardEl.classList.add('partner-suggested-card');
+        const hintBadge = document.createElement('span');
+        hintBadge.className = 'hint-card-badge';
+        hintBadge.innerHTML = '💡 Dica!';
+        cardEl.appendChild(hintBadge);
       }
 
       if (isInteractive) {
@@ -1627,6 +1722,9 @@ export class GameManager {
 
     this.room.send('play_card', { cardIds });
     this.soundManager.playCardSound();
+    if (this.suggestedCardId && cardIds.includes(this.suggestedCardId)) {
+      this.suggestedCardId = null;
+    }
     this.selectedCardOrder = [];
     this.hideDrawnCardHud();
     this.updateStackPlayBar();
@@ -1660,6 +1758,9 @@ export class GameManager {
         chosenColor
       });
       this.soundManager.playCardSound();
+      if (this.suggestedCardId && cardIds.includes(this.suggestedCardId)) {
+        this.suggestedCardId = null;
+      }
       this.pendingWildCardIds = null;
       this.selectedCardOrder = [];
       this.hideDrawnCardHud();
