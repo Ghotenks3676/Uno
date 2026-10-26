@@ -343,6 +343,9 @@ async function init() {
 
       if (phase === 'lobby') {
         if (!(currentScreen instanceof Lobby)) {
+          if (currentScreen && typeof currentScreen.destroy === 'function') {
+            currentScreen.destroy();
+          }
           appContainer.className = '';
           appContainer.innerHTML = '';
           currentScreen = new Lobby(appContainer, currentRoom, playerInfo, () => {
@@ -354,6 +357,9 @@ async function init() {
         }
       } else if (phase === 'playing') {
         if (!(currentScreen instanceof GameManager)) {
+          if (currentScreen && typeof currentScreen.destroy === 'function') {
+            currentScreen.destroy();
+          }
           appContainer.className = '';
           appContainer.innerHTML = '';
           currentScreen = new GameManager(appContainer, currentRoom, playerInfo.id);
@@ -362,6 +368,9 @@ async function init() {
         }
       } else if (phase === 'finished') {
         if (!(currentScreen instanceof GameOverScreen)) {
+          if (currentScreen && typeof currentScreen.destroy === 'function') {
+            currentScreen.destroy();
+          }
           appContainer.className = '';
           appContainer.innerHTML = '';
           currentScreen = new GameOverScreen();

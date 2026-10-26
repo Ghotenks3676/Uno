@@ -151,13 +151,17 @@ export class GameManager {
           <div class="player-info-row">
             <div id="local-info" class="local-info"></div>
           </div>
-          <!-- Hand toolbar: Organizar + Reações - full-width, clearly tappable -->
+          <!-- Hand toolbar: Organizar + Reações + Chat - full-width, clearly tappable -->
           <div class="hand-toolbar" id="hand-toolbar">
             <button id="btn-sort-hand" class="btn-hand-sort" title="Mudar ordenação da mão">
               🗂️ Organizar: <span id="sort-mode-label">Padrão</span>
             </button>
             <button id="btn-open-emotes" class="btn-open-emotes" title="Enviar Emote / Reação">
               😀 Reações
+            </button>
+            <button id="btn-open-chat" class="btn-open-chat" title="Abrir Chat de Texto">
+              💬 Chat
+              <span id="toolbar-chat-badge" class="chat-unread-badge hidden">0</span>
             </button>
           </div>
           <div class="hand-scroll-wrapper">
@@ -192,6 +196,9 @@ export class GameManager {
         <!-- 7-0 Swap Overlay Container -->
         <div id="seven-swap-container"></div>
 
+        <!-- Chat Backdrop for mobile/tablet dismiss -->
+        <div id="chat-backdrop" class="chat-backdrop hidden"></div>
+
         <!-- Chat Drawer -->
         <div id="chat-drawer" class="chat-drawer collapsed">
           <button id="chat-toggle" class="chat-toggle-btn" title="Abrir/Fechar Chat">
@@ -200,8 +207,11 @@ export class GameManager {
           </button>
           <div class="chat-panel">
             <div class="chat-header">
-              <span class="chat-title">Chat</span>
-              <div class="chat-tabs" id="chat-tabs"></div>
+              <div class="chat-header-main">
+                <span class="chat-title">Chat</span>
+                <div class="chat-tabs" id="chat-tabs"></div>
+              </div>
+              <button id="chat-close" class="chat-close-btn" title="Fechar Chat">✕</button>
             </div>
             <div id="chat-messages" class="chat-messages"></div>
             <div class="chat-input-row">
@@ -449,30 +459,54 @@ export class GameManager {
     }
   }
 
+  destroy() {
+    if (this.room && this.room._gameManagerUnsubscribers) {
+      this.room._gameManagerUnsubscribers.forEach(unsub => {
+        try { if (typeof unsub === 'function') unsub(); } catch (_) {}
+      });
+      this.room._gameManagerUnsubscribers = [];
+    }
+  }
+
   attachListeners() {
+    // Clean up any stale listeners on the room from previous game sessions
+    if (this.room._gameManagerUnsubscribers) {
+      this.room._gameManagerUnsubscribers.forEach(unsub => {
+        try { if (typeof unsub === 'function') unsub(); } catch (_) {}
+      });
+    }
+    this.room._gameManagerUnsubscribers = [];
+
+    const reg = (event, handler) => {
+      const unsub = this.room.onMessage(event, handler);
+      if (typeof unsub === 'function') {
+        this.room._gameManagerUnsubscribers.push(unsub);
+      }
+    };
+
     // Action Log Ticker messages
-    this.room.onMessage('game_action_log', (data) => {
+    reg('game_action_log', (data) => {
       this.pushActionLog(data.text, data.type);
     });
 
     // Floating Emotes
-    this.room.onMessage('player_emote', (data) => {
+    reg('player_emote', (data) => {
       this.displayFloatingEmote(data.playerId, data.emote);
     });
 
     // Jump-In Alert
-    this.room.onMessage('jump_in_alert', (data) => {
+    reg('jump_in_alert', (data) => {
       this.soundManager.playJumpInSound();
       this.triggerScreenShake();
       this.showComboBanner(`⚡ CORTE DE ${data.playerName || 'JOGADOR'}!`);
     });
 
     // 7-0 Hand Swap Target Selector
-    this.room.onMessage('choose_swap_target', (data) => {
+    reg('choose_swap_target', (data) => {
       this.openSevenSwapModal(data.validTargets);
     });
 
-    this.room.onMessage('hand_swapped', (data) => {
+    reg('hand_swapped', (data) => {
       this.soundManager.playSwapSound();
       const p1 = this.room.state.players.get(data.player1Id);
       const p2 = this.room.state.players.get(data.player2Id);
@@ -481,23 +515,23 @@ export class GameManager {
       animateHandSwap(this.container, p1Name, p2Name);
     });
 
-    this.room.onMessage('hands_rotated', (data) => {
+    reg('hands_rotated', (data) => {
       this.soundManager.playSwapSound();
       animateHandsRotated(this.container);
     });
 
     // +4 Bluff Challenge prompt from server
-    this.room.onMessage('prompt_challenge_draw4', (data) => {
+    reg('prompt_challenge_draw4', (data) => {
       this.showDraw4ChallengePrompt(data);
     });
 
     // +4 Challenge result
-    this.room.onMessage('draw4_challenged', (data) => {
+    reg('draw4_challenged', (data) => {
       animateDraw4Challenge(this.container, data.challengerName, data.wasBluff);
     });
 
     // Teammate Card Suggestion (2v2 Mode)
-    this.room.onMessage('partner_card_suggested', (data) => {
+    reg('partner_card_suggested', (data) => {
       if (data.targetId === this.localPlayerId) {
         this.soundManager.playHintSound();
         this.suggestedCardId = data.cardId;
@@ -518,12 +552,12 @@ export class GameManager {
     });
 
     // Suggestion confirmation (sender side)
-    this.room.onMessage('partner_card_suggested_confirm', (data) => {
+    reg('partner_card_suggested_confirm', (data) => {
       this.showToast(`💡 Você sugeriu ${data.cardName} para ${data.targetName}!`, 'info');
     });
 
     // Partner Color Suggestion (2v2 Mode)
-    this.room.onMessage('partner_color_suggested', (data) => {
+    reg('partner_color_suggested', (data) => {
       this.suggestedColor = data.suggestedColor;
       this.soundManager.playHintSound();
       this.showToast(`🎨 ${data.senderName} sugeriu a cor ${data.colorName}!`, 'info');
@@ -532,11 +566,11 @@ export class GameManager {
     });
 
     // Chat messages
-    this.room.onMessage('chat_message', (data) => {
+    reg('chat_message', (data) => {
       this.appendChatMessage(data);
     });
 
-    this.room.onMessage('card_played', (data) => {
+    reg('card_played', (data) => {
       this.soundManager.playCardSound();
 
       const player = this.room.state.players.get(data.playerId);
@@ -630,23 +664,33 @@ export class GameManager {
       }
     });
 
-    this.room.onMessage('uno_called', (data) => {
+    reg('uno_called', (data) => {
       this.soundManager.playUnoSound();
       const player = this.room.state.players.get(data.playerId);
       animateUnoCall(this.container, player ? player.name : 'Alguém');
     });
 
-    this.room.onMessage('uno_penalized', (data) => {
+    reg('uno_penalized', (data) => {
       this.soundManager.playDrawPenaltySound();
       animateChallengePenalty(this.container, data.challengerName, data.targetName);
     });
 
-    this.room.onMessage('card_drawn', (data) => {
+    reg('card_drawn', (data) => {
       this.handleCardDrawn(data);
     });
   }
 
   pushActionLog(text, type = 'info') {
+    if (!text) return;
+
+    // Deduplicate identical action logs arriving within 500ms
+    const now = Date.now();
+    if (this._lastActionLogText === text && (now - (this._lastActionLogTime || 0)) < 500) {
+      return;
+    }
+    this._lastActionLogText = text;
+    this._lastActionLogTime = now;
+
     const ticker = this.container.querySelector('#action-log-ticker');
     if (!ticker) return;
 
@@ -1872,25 +1916,62 @@ export class GameManager {
     const toggle = this.container.querySelector('#chat-toggle');
     const input = this.container.querySelector('#chat-input');
     const sendBtn = this.container.querySelector('#chat-send');
-    const tabsContainer = this.container.querySelector('#chat-tabs');
+    const closeBtn = this.container.querySelector('#chat-close');
+    const backdrop = this.container.querySelector('#chat-backdrop');
+    const toolbarBtn = this.container.querySelector('#btn-open-chat');
 
-    if (!drawer || !toggle) return;
+    if (!drawer) return;
 
-    // Toggle open/close
-    toggle.addEventListener('click', (e) => {
-      e.stopPropagation();
-      const isCollapsed = drawer.classList.toggle('collapsed');
-      if (!isCollapsed) {
-        // Opened — clear unread badge
-        this.unreadCount = 0;
-        const badge = this.container.querySelector('#chat-unread-badge');
-        if (badge) {
-          badge.classList.add('hidden');
-          badge.textContent = '0';
-        }
-        setTimeout(() => input?.focus(), 100);
+    const openChat = () => {
+      drawer.classList.remove('collapsed');
+      if (backdrop) backdrop.classList.remove('hidden');
+      this.clearUnreadChat();
+      setTimeout(() => input?.focus(), 150);
+    };
+
+    const closeChat = () => {
+      drawer.classList.add('collapsed');
+      if (backdrop) backdrop.classList.add('hidden');
+    };
+
+    const toggleChat = () => {
+      if (drawer.classList.contains('collapsed')) {
+        openChat();
+      } else {
+        closeChat();
       }
-    });
+    };
+
+    // Toggle button on table side
+    if (toggle) {
+      toggle.addEventListener('click', (e) => {
+        e.stopPropagation();
+        toggleChat();
+      });
+    }
+
+    // Hand toolbar chat button
+    if (toolbarBtn) {
+      toolbarBtn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        toggleChat();
+      });
+    }
+
+    // Close button (X) inside header
+    if (closeBtn) {
+      closeBtn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        closeChat();
+      });
+    }
+
+    // Backdrop click outside to close
+    if (backdrop) {
+      backdrop.addEventListener('click', () => {
+        closeChat();
+      });
+    }
 
     // Send on Enter key
     if (input) {
@@ -1909,6 +1990,15 @@ export class GameManager {
 
     // Setup tabs (show team tab only in team mode)
     this.updateChatTabs();
+  }
+
+  clearUnreadChat() {
+    this.unreadCount = 0;
+    const badges = this.container.querySelectorAll('#chat-unread-badge, #toolbar-chat-badge');
+    badges.forEach(badge => {
+      badge.classList.add('hidden');
+      badge.textContent = '0';
+    });
   }
 
   updateChatTabs() {
@@ -1946,6 +2036,17 @@ export class GameManager {
   }
 
   appendChatMessage({ senderName, text, channel, senderId, timestamp }) {
+    if (!text) return;
+
+    // Deduplicate identical chat messages within 500ms
+    const now = Date.now();
+    const msgKey = `${senderId}_${text}`;
+    if (this._lastChatMsgKey === msgKey && (now - (this._lastChatMsgTime || 0)) < 500) {
+      return;
+    }
+    this._lastChatMsgKey = msgKey;
+    this._lastChatMsgTime = now;
+
     const messagesContainer = this.container.querySelector('#chat-messages');
     if (!messagesContainer) return;
 
@@ -1962,15 +2063,16 @@ export class GameManager {
     messagesContainer.appendChild(msgEl);
     messagesContainer.scrollTop = messagesContainer.scrollHeight;
 
-    // Badge for unread messages when drawer is collapsed
+    // Badges for unread messages when drawer is collapsed
     const drawer = this.container.querySelector('#chat-drawer');
     if (drawer && drawer.classList.contains('collapsed') && !isLocal) {
       this.unreadCount = (this.unreadCount || 0) + 1;
-      const badge = this.container.querySelector('#chat-unread-badge');
-      if (badge) {
-        badge.textContent = this.unreadCount > 9 ? '9+' : this.unreadCount;
+      const countText = this.unreadCount > 9 ? '9+' : this.unreadCount;
+      const badges = this.container.querySelectorAll('#chat-unread-badge, #toolbar-chat-badge');
+      badges.forEach(badge => {
+        badge.textContent = countText;
         badge.classList.remove('hidden');
-      }
+      });
     }
 
     // Keep max 100 messages in DOM
