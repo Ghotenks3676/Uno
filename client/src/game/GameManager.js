@@ -42,6 +42,12 @@ export class GameManager {
     this.jumpInCardId = null;
     this.bgmPlaying = false;
 
+    // Chat state
+    this.activeChatChannel = 'all';
+    this.unreadCount = 0;
+    this.suggestedColor = null;
+    this.consecutivePlays = new Map(); // playerId -> count for streak tracking
+
     // Apply equipped deck theme sounds
     this.soundManager.setDeckTheme(this.coinManager.getEquippedDeck());
 
@@ -185,6 +191,26 @@ export class GameManager {
 
         <!-- 7-0 Swap Overlay Container -->
         <div id="seven-swap-container"></div>
+
+        <!-- Chat Drawer -->
+        <div id="chat-drawer" class="chat-drawer collapsed">
+          <button id="chat-toggle" class="chat-toggle-btn" title="Abrir/Fechar Chat">
+            💬
+            <span id="chat-unread-badge" class="chat-unread-badge hidden">0</span>
+          </button>
+          <div class="chat-panel">
+            <div class="chat-header">
+              <span class="chat-title">Chat</span>
+              <div class="chat-tabs" id="chat-tabs"></div>
+            </div>
+            <div id="chat-messages" class="chat-messages"></div>
+            <div class="chat-input-row">
+              <input id="chat-input" type="text" placeholder="Escrever..."
+                     maxlength="150" autocomplete="off" />
+              <button id="chat-send" class="chat-send-btn" title="Enviar">➤</button>
+            </div>
+          </div>
+        </div>
       </div>
     `;
 
@@ -386,6 +412,9 @@ export class GameManager {
         }
       });
     }
+
+    // Chat Drawer setup
+    this.setupChatDrawer();
   }
 
   handleColorOptionClick(chosenColor) {
@@ -488,6 +517,25 @@ export class GameManager {
       }
     });
 
+    // Suggestion confirmation (sender side)
+    this.room.onMessage('partner_card_suggested_confirm', (data) => {
+      this.showToast(`💡 Você sugeriu ${data.cardName} para ${data.targetName}!`, 'info');
+    });
+
+    // Partner Color Suggestion (2v2 Mode)
+    this.room.onMessage('partner_color_suggested', (data) => {
+      this.suggestedColor = data.suggestedColor;
+      this.soundManager.playHintSound();
+      this.showToast(`🎨 ${data.senderName} sugeriu a cor ${data.colorName}!`, 'info');
+      // Highlight suggested color in color picker if it's open
+      this.highlightSuggestedColor(data.suggestedColor);
+    });
+
+    // Chat messages
+    this.room.onMessage('chat_message', (data) => {
+      this.appendChatMessage(data);
+    });
+
     this.room.onMessage('card_played', (data) => {
       this.soundManager.playCardSound();
 
@@ -495,6 +543,17 @@ export class GameManager {
       const playerName = player ? player.name : (data.playerId === this.localPlayerId ? 'Você' : 'Jogador');
       const avatarUrl = player ? player.avatar : null;
       const count = data.cards ? data.cards.length : 1;
+
+      // Streak tracking (Phase 4): count consecutive plays by same player
+      if (!this._lastPlayerId || this._lastPlayerId !== data.playerId) {
+        this._lastPlayerId = data.playerId;
+        this._streakCount = 1;
+      } else {
+        this._streakCount = (this._streakCount || 0) + 1;
+        if (this._streakCount >= 3) {
+          this.showComboBanner(`🔥 ${playerName} está ON FIRE! (${this._streakCount}x seguidas)`);
+        }
+      }
 
       // Special visual feedback: Screen shake and combo banner for multi-card stacks or +4
       if (count >= 2) {
@@ -896,13 +955,15 @@ export class GameManager {
     let opponentsKey = `${currentPlayerId}_`;
     state.players.forEach(p => {
       if (p.id !== this.localPlayerId) {
-        opponentsKey += `${p.id}:${p.cardCount}:${p.hasCalledUno}:${p.isConnected}:${p.teamId || ''}`;
+        opponentsKey += `${p.id}:${p.cardCount}:${p.hasCalledUno}:${p.isConnected}:${p.teamId || ''}:${p.isAfk || false}`;
         if (p.cards && p.cards.length > 0) {
           opponentsKey += `:${p.cards.map(c => c.id).join(',')}`;
         }
         opponentsKey += ';';
       }
     });
+    // Include direction so "next player" indicator updates
+    opponentsKey += `_dir:${state.direction}`;
     if (this._lastOpponentsKey !== opponentsKey) {
       this._lastOpponentsKey = opponentsKey;
       this.renderOpponents(state, currentPlayerId);
@@ -1115,10 +1176,17 @@ export class GameManager {
 
       const isVulnerable = opp.cardCount === 1 && !opp.hasCalledUno;
       const isTeammate = isTeamMode && localPlayer?.teamId && opp.teamId && (localPlayer.teamId === opp.teamId);
+      const isAfk = !!opp.isAfk;
+
+      // Determine if this opponent is NEXT to play (Phase 4: Next Player Indicator)
+      const nextIndex = (state.currentPlayerIndex + state.direction + state.playerOrder.length) % state.playerOrder.length;
+      const nextPlayerId = state.playerOrder[nextIndex];
+      const isNext = oppId === nextPlayerId && !isTurn;
 
       const el = document.createElement('div');
-      el.className = `opponent-slot ${pos} ${isTurn ? 'active' : ''} ${isVulnerable ? 'unprotected-uno' : ''} ${isTeammate ? 'is-teammate' : ''}`;
+      el.className = `opponent-slot ${pos} ${isTurn ? 'active' : ''} ${isVulnerable ? 'unprotected-uno' : ''} ${isTeammate ? 'is-teammate' : ''} ${isAfk ? 'is-afk' : ''} ${isNext ? 'is-next' : ''}`;
       el.dataset.playerId = oppId;
+      el.dataset.cardCount = opp.cardCount;
 
       const avatarUrl = opp.avatar || '';
       const avatarHtml = avatarUrl
@@ -1216,7 +1284,6 @@ export class GameManager {
       cardValue: card.value,
       cardName
     });
-    this.showToast(`💡 Você sugeriu ${cardName} para seu parceiro!`, 'info');
   }
 
   createTeammateMiniCard(card, oppId, idx) {
@@ -1224,7 +1291,9 @@ export class GameManager {
     mini.className = `teammate-mini-card color-${card.color}`;
     mini.dataset.cardId = card.id;
     const cardName = this.getCardName(card);
-    mini.title = `💡 Sugerir jogar ${cardName}`;
+    mini.title = card.color === 'wild'
+      ? `🎨 Sugerir cor para ${cardName}`
+      : `💡 Sugerir jogar ${cardName}`;
 
     if (idx > 0) {
       mini.style.marginLeft = '-8px';
@@ -1245,7 +1314,12 @@ export class GameManager {
 
     mini.addEventListener('click', (e) => {
       e.stopPropagation();
-      this.suggestCardToPartner(oppId, card);
+      if (card.color === 'wild') {
+        // Show color suggestion popup for wild cards
+        this.showColorSuggestionPopup(oppId, card, mini);
+      } else {
+        this.suggestCardToPartner(oppId, card);
+      }
     });
 
     return mini;
@@ -1314,6 +1388,9 @@ export class GameManager {
     cards.forEach((card, index) => {
       const cardEl = createCardElement(card, true, false, myTheme);
       cardEl.dataset.id = card.id;
+      // Card tooltip (Phase 4)
+      const colorNames = { red: 'Vermelho', blue: 'Azul', green: 'Verde', yellow: 'Amarelo', wild: 'Coringa' };
+      cardEl.title = `${this.getCardName(card)} (${colorNames[card.color] || card.color})`;
 
       if (index > 0) {
         cardEl.style.marginLeft = `${cardMargin}px`;
@@ -1705,6 +1782,10 @@ export class GameManager {
     if (firstCard && firstCard.color === 'wild') {
       this.pendingWildCardIds = cardIds;
       this.container.querySelector('#color-picker').classList.remove('hidden');
+      // If a partner suggested a color, highlight it
+      if (this.suggestedColor) {
+        this.highlightSuggestedColor(this.suggestedColor);
+      }
       return;
     }
 
@@ -1762,6 +1843,7 @@ export class GameManager {
         this.suggestedCardId = null;
       }
       this.pendingWildCardIds = null;
+      this.suggestedColor = null;
       this.selectedCardOrder = [];
       this.hideDrawnCardHud();
       this.updateStackPlayBar();
@@ -1781,5 +1863,203 @@ export class GameManager {
       toast.classList.add('fade-out');
       setTimeout(() => toast.remove(), 500);
     }, 3000);
+  }
+
+  // ===== CHAT SYSTEM =====
+
+  setupChatDrawer() {
+    const drawer = this.container.querySelector('#chat-drawer');
+    const toggle = this.container.querySelector('#chat-toggle');
+    const input = this.container.querySelector('#chat-input');
+    const sendBtn = this.container.querySelector('#chat-send');
+    const tabsContainer = this.container.querySelector('#chat-tabs');
+
+    if (!drawer || !toggle) return;
+
+    // Toggle open/close
+    toggle.addEventListener('click', (e) => {
+      e.stopPropagation();
+      const isCollapsed = drawer.classList.toggle('collapsed');
+      if (!isCollapsed) {
+        // Opened — clear unread badge
+        this.unreadCount = 0;
+        const badge = this.container.querySelector('#chat-unread-badge');
+        if (badge) {
+          badge.classList.add('hidden');
+          badge.textContent = '0';
+        }
+        setTimeout(() => input?.focus(), 100);
+      }
+    });
+
+    // Send on Enter key
+    if (input) {
+      input.addEventListener('keydown', (e) => {
+        if (e.key === 'Enter' && !e.shiftKey) {
+          e.preventDefault();
+          this.sendChatMessage();
+        }
+      });
+    }
+
+    // Send on button click
+    if (sendBtn) {
+      sendBtn.addEventListener('click', () => this.sendChatMessage());
+    }
+
+    // Setup tabs (show team tab only in team mode)
+    this.updateChatTabs();
+  }
+
+  updateChatTabs() {
+    const tabsContainer = this.container.querySelector('#chat-tabs');
+    if (!tabsContainer) return;
+
+    const isTeamMode = !!this.room.state?.houseRules?.teamMode;
+    if (isTeamMode) {
+      tabsContainer.innerHTML = `
+        <button class="chat-tab active" data-channel="all">Todos</button>
+        <button class="chat-tab" data-channel="team">🔒 Equipa</button>
+      `;
+      tabsContainer.querySelectorAll('.chat-tab').forEach(tab => {
+        tab.addEventListener('click', () => {
+          tabsContainer.querySelectorAll('.chat-tab').forEach(t => t.classList.remove('active'));
+          tab.classList.add('active');
+          this.activeChatChannel = tab.dataset.channel;
+        });
+      });
+    } else {
+      tabsContainer.innerHTML = '';
+    }
+  }
+
+  sendChatMessage() {
+    const input = this.container.querySelector('#chat-input');
+    const text = input?.value?.trim();
+    if (!text) return;
+
+    this.room.send('chat_message', {
+      text,
+      channel: this.activeChatChannel || 'all'
+    });
+    input.value = '';
+  }
+
+  appendChatMessage({ senderName, text, channel, senderId, timestamp }) {
+    const messagesContainer = this.container.querySelector('#chat-messages');
+    if (!messagesContainer) return;
+
+    const isLocal = senderId === this.localPlayerId;
+    const isTeam = channel === 'team';
+
+    const msgEl = document.createElement('div');
+    msgEl.className = `chat-msg ${isLocal ? 'chat-msg-self' : ''} ${isTeam ? 'chat-msg-team' : ''}`;
+    msgEl.innerHTML = `
+      ${isTeam ? '<span class="chat-team-tag">🔒 Equipa</span>' : ''}
+      <span class="chat-sender">${isLocal ? 'Tu' : this.escapeHtml(senderName)}:</span>
+      <span class="chat-text">${this.escapeHtml(text)}</span>
+    `;
+    messagesContainer.appendChild(msgEl);
+    messagesContainer.scrollTop = messagesContainer.scrollHeight;
+
+    // Badge for unread messages when drawer is collapsed
+    const drawer = this.container.querySelector('#chat-drawer');
+    if (drawer && drawer.classList.contains('collapsed') && !isLocal) {
+      this.unreadCount = (this.unreadCount || 0) + 1;
+      const badge = this.container.querySelector('#chat-unread-badge');
+      if (badge) {
+        badge.textContent = this.unreadCount > 9 ? '9+' : this.unreadCount;
+        badge.classList.remove('hidden');
+      }
+    }
+
+    // Keep max 100 messages in DOM
+    const allMsgs = messagesContainer.querySelectorAll('.chat-msg');
+    if (allMsgs.length > 100) {
+      allMsgs[0].remove();
+    }
+  }
+
+  escapeHtml(text) {
+    const div = document.createElement('div');
+    div.textContent = text;
+    return div.innerHTML;
+  }
+
+  // ===== COLOR SUGGESTION SYSTEM (2v2) =====
+
+  highlightSuggestedColor(color) {
+    const colorPicker = this.container.querySelector('#color-picker');
+    if (!colorPicker || colorPicker.classList.contains('hidden')) return;
+
+    const options = colorPicker.querySelectorAll('.color-option');
+    options.forEach(opt => {
+      opt.classList.remove('partner-suggested-color');
+      const existingBadge = opt.querySelector('.color-hint-badge');
+      if (existingBadge) existingBadge.remove();
+
+      if (opt.dataset.color === color) {
+        opt.classList.add('partner-suggested-color');
+        const badge = document.createElement('span');
+        badge.className = 'color-hint-badge';
+        badge.textContent = '💡';
+        opt.appendChild(badge);
+      }
+    });
+  }
+
+  showColorSuggestionPopup(partnerId, card, anchorEl) {
+    // Remove any existing popup
+    const existing = document.querySelector('.color-suggest-popup');
+    if (existing) existing.remove();
+
+    const popup = document.createElement('div');
+    popup.className = 'color-suggest-popup';
+    popup.innerHTML = `
+      <div class="color-suggest-title">Sugerir cor:</div>
+      <div class="color-suggest-options">
+        <button class="color-dot color-dot-red" data-color="red" title="Vermelho"></button>
+        <button class="color-dot color-dot-blue" data-color="blue" title="Azul"></button>
+        <button class="color-dot color-dot-green" data-color="green" title="Verde"></button>
+        <button class="color-dot color-dot-yellow" data-color="yellow" title="Amarelo"></button>
+      </div>
+      <button class="color-suggest-card-btn">💡 Sugerir Carta</button>
+    `;
+
+    // Position above the mini-card
+    const rect = anchorEl.getBoundingClientRect();
+    popup.style.left = `${Math.max(4, Math.min(rect.left, window.innerWidth - 160))}px`;
+    popup.style.top = `${Math.max(4, rect.top - 100)}px`;
+
+    popup.querySelectorAll('.color-dot').forEach(dot => {
+      dot.addEventListener('click', (e) => {
+        e.stopPropagation();
+        this.room.send('suggest_color', {
+          targetId: partnerId,
+          suggestedColor: dot.dataset.color
+        });
+        this.soundManager.playHintSound();
+        popup.remove();
+      });
+    });
+
+    popup.querySelector('.color-suggest-card-btn').addEventListener('click', (e) => {
+      e.stopPropagation();
+      this.suggestCardToPartner(partnerId, card);
+      popup.remove();
+    });
+
+    document.body.appendChild(popup);
+
+    // Close on click outside
+    setTimeout(() => {
+      const closeHandler = (e) => {
+        if (!popup.contains(e.target)) {
+          popup.remove();
+          document.removeEventListener('click', closeHandler);
+        }
+      };
+      document.addEventListener('click', closeHandler);
+    }, 10);
   }
 }

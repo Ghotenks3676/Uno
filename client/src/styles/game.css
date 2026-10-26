@@ -2913,3 +2913,526 @@
   display: inline-block;
   letter-spacing: 0.5px;
 }
+
+
+/* ================================================================
+   PHASE 2 — COLOR SUGGESTION POPUP (2v2 TEAM MODE)
+   ================================================================ */
+
+.color-suggest-popup {
+  position: fixed;
+  z-index: 1100;
+  background: #FDF5E6;
+  border: 2px solid #D4B896;
+  border-radius: 12px;
+  padding: 10px 14px;
+  box-shadow: 0 6px 24px rgba(0,0,0,0.35);
+  animation: bounce-in 0.2s ease;
+  min-width: 140px;
+}
+
+.color-suggest-title {
+  font-size: 11px;
+  font-weight: 700;
+  color: #3D2D1D;
+  margin-bottom: 8px;
+  text-align: center;
+  letter-spacing: 0.3px;
+}
+
+.color-suggest-options {
+  display: flex;
+  gap: 8px;
+  justify-content: center;
+  margin-bottom: 8px;
+}
+
+.color-dot {
+  width: 30px;
+  height: 30px;
+  border-radius: 50%;
+  border: 2.5px solid rgba(0,0,0,0.15);
+  cursor: pointer;
+  transition: transform 0.15s ease, box-shadow 0.15s ease;
+  padding: 0;
+  outline: none;
+}
+
+.color-dot:hover {
+  transform: scale(1.25);
+}
+
+.color-dot:active {
+  transform: scale(0.95);
+}
+
+.color-dot-red { background: var(--uno-red, #EF4444); }
+.color-dot-red:hover { box-shadow: 0 0 12px var(--uno-red, #EF4444); }
+.color-dot-blue { background: var(--uno-blue, #3B82F6); }
+.color-dot-blue:hover { box-shadow: 0 0 12px var(--uno-blue, #3B82F6); }
+.color-dot-green { background: var(--uno-green, #22C55E); }
+.color-dot-green:hover { box-shadow: 0 0 12px var(--uno-green, #22C55E); }
+.color-dot-yellow { background: var(--uno-yellow, #EAB308); }
+.color-dot-yellow:hover { box-shadow: 0 0 12px var(--uno-yellow, #EAB308); }
+
+.color-suggest-card-btn {
+  width: 100%;
+  padding: 5px 8px;
+  font-size: 11px;
+  background: #EBD9BE;
+  border: 1px solid #D4B896;
+  border-radius: 8px;
+  cursor: pointer;
+  color: #3D2D1D;
+  font-weight: 700;
+  transition: background 0.2s;
+}
+
+.color-suggest-card-btn:hover {
+  background: #D4B896;
+}
+
+/* Highlight suggested color in color picker */
+.partner-suggested-color {
+  animation: glow-pulse 1s ease infinite !important;
+  box-shadow: 0 0 18px 6px gold, inset 0 0 8px rgba(255, 215, 0, 0.3) !important;
+  position: relative;
+  z-index: 2;
+}
+
+.color-hint-badge {
+  position: absolute;
+  top: -10px;
+  right: -10px;
+  font-size: 18px;
+  animation: float 2s ease infinite;
+  filter: drop-shadow(0 2px 4px rgba(0,0,0,0.4));
+  pointer-events: none;
+}
+
+/* ================================================================
+   PHASE 3 — CHAT DRAWER
+   ================================================================ */
+
+.chat-drawer {
+  position: fixed;
+  right: 0;
+  top: 0;
+  bottom: 0;
+  width: 280px;
+  z-index: 900;
+  display: flex;
+  transition: transform 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+  pointer-events: auto;
+}
+
+.chat-drawer.collapsed {
+  transform: translateX(280px);
+}
+
+.chat-drawer.collapsed .chat-toggle-btn {
+  transform: translateX(-44px);
+  pointer-events: auto;
+}
+
+.chat-toggle-btn {
+  position: absolute;
+  left: 0;
+  top: 50%;
+  transform: translateX(-44px) translateY(-50%);
+  width: 42px;
+  height: 50px;
+  background: rgba(30, 22, 12, 0.88);
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
+  border: 1px solid rgba(212, 184, 150, 0.25);
+  border-right: none;
+  border-radius: 12px 0 0 12px;
+  color: #FDF5E6;
+  font-size: 20px;
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  transition: background 0.2s;
+  padding: 0;
+  outline: none;
+  z-index: 901;
+}
+
+.chat-toggle-btn:hover {
+  background: rgba(30, 22, 12, 0.96);
+}
+
+.chat-unread-badge {
+  position: absolute;
+  top: 3px;
+  right: 3px;
+  min-width: 18px;
+  height: 18px;
+  background: var(--uno-red, #EF4444);
+  color: white;
+  font-size: 10px;
+  font-weight: 800;
+  border-radius: 50%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  line-height: 1;
+  pointer-events: none;
+  box-shadow: 0 2px 6px rgba(239, 68, 68, 0.5);
+  animation: pulse 1.5s ease infinite;
+}
+
+.chat-panel {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  background: rgba(30, 22, 12, 0.93);
+  backdrop-filter: blur(14px);
+  -webkit-backdrop-filter: blur(14px);
+  border-left: 1px solid rgba(212, 184, 150, 0.18);
+}
+
+.chat-header {
+  padding: 12px 14px;
+  border-bottom: 1px solid rgba(212, 184, 150, 0.12);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-shrink: 0;
+}
+
+.chat-title {
+  color: #FDF5E6;
+  font-weight: 800;
+  font-size: 14px;
+  letter-spacing: 0.3px;
+}
+
+.chat-tabs {
+  display: flex;
+  gap: 4px;
+}
+
+.chat-tab {
+  padding: 4px 10px;
+  border-radius: 8px;
+  font-size: 11px;
+  font-weight: 700;
+  background: transparent;
+  border: 1px solid rgba(212, 184, 150, 0.2);
+  color: #D4B896;
+  cursor: pointer;
+  transition: all 0.2s;
+  outline: none;
+  font-family: 'Inter', sans-serif;
+}
+
+.chat-tab:hover {
+  background: rgba(212, 184, 150, 0.1);
+}
+
+.chat-tab.active {
+  background: var(--uno-red, #EF4444);
+  color: white;
+  border-color: var(--uno-red, #EF4444);
+}
+
+.chat-messages {
+  flex: 1;
+  overflow-y: auto;
+  padding: 10px 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  scrollbar-width: thin;
+  scrollbar-color: rgba(212, 184, 150, 0.2) transparent;
+}
+
+.chat-messages::-webkit-scrollbar {
+  width: 4px;
+}
+
+.chat-messages::-webkit-scrollbar-thumb {
+  background: rgba(212, 184, 150, 0.25);
+  border-radius: 4px;
+}
+
+.chat-msg {
+  padding: 6px 10px;
+  border-radius: 10px;
+  background: rgba(253, 245, 230, 0.07);
+  font-size: 12px;
+  line-height: 1.45;
+  color: #EBD9BE;
+  word-break: break-word;
+  max-width: 92%;
+  animation: fade-in 0.2s ease;
+}
+
+.chat-msg-self {
+  align-self: flex-end;
+  background: rgba(59, 130, 246, 0.2);
+  color: #FDF5E6;
+}
+
+.chat-msg-team {
+  border-left: 3px solid var(--uno-green, #22C55E);
+}
+
+.chat-team-tag {
+  display: block;
+  font-size: 9px;
+  font-weight: 800;
+  color: var(--uno-green, #22C55E);
+  margin-bottom: 2px;
+  text-transform: uppercase;
+  letter-spacing: 0.4px;
+}
+
+.chat-sender {
+  font-weight: 700;
+  color: #FDF5E6;
+  margin-right: 4px;
+}
+
+.chat-text {
+  color: #EBD9BE;
+}
+
+.chat-input-row {
+  display: flex;
+  padding: 8px 10px;
+  gap: 6px;
+  border-top: 1px solid rgba(212, 184, 150, 0.12);
+  flex-shrink: 0;
+}
+
+#chat-input {
+  flex: 1;
+  background: rgba(253, 245, 230, 0.08);
+  border: 1px solid rgba(212, 184, 150, 0.2);
+  border-radius: 8px;
+  padding: 8px 10px;
+  color: #FDF5E6;
+  font-size: 12px;
+  outline: none;
+  font-family: 'Inter', sans-serif;
+  transition: border-color 0.2s;
+}
+
+#chat-input::placeholder {
+  color: rgba(212, 184, 150, 0.35);
+}
+
+#chat-input:focus {
+  border-color: rgba(212, 184, 150, 0.45);
+}
+
+.chat-send-btn {
+  width: 36px;
+  height: 36px;
+  border-radius: 8px;
+  background: var(--uno-red, #EF4444);
+  border: none;
+  color: white;
+  font-size: 16px;
+  cursor: pointer;
+  transition: background 0.2s, transform 0.1s;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  outline: none;
+}
+
+.chat-send-btn:hover {
+  background: #DC2626;
+}
+
+.chat-send-btn:active {
+  transform: scale(0.92);
+}
+
+/* ================================================================
+   PHASE 4 — VISUAL & DESIGN IMPROVEMENTS
+   ================================================================ */
+
+/* --- 4.1: Smooth Color Ring Transition --- */
+.color-ring {
+  transition: box-shadow 0.6s ease, background 0.6s ease;
+}
+
+/* --- 4.2: Pressure Effect (2 cards = warning pulse) --- */
+.opponent-slot .opponent-avatar-wrap {
+  transition: box-shadow 0.3s ease;
+}
+
+.opponent-slot[data-card-count="2"] .opponent-avatar-wrap,
+.opponent-slot[data-card-count="1"]:not(.unprotected-uno) .opponent-avatar-wrap {
+  box-shadow: 0 0 12px rgba(234, 179, 8, 0.6);
+  animation: glow-pulse 2s ease infinite;
+}
+
+/* --- 4.3: Team Indicators (2v2 mode) --- */
+.opponent-slot.is-teammate {
+  border: 2px solid rgba(37, 99, 235, 0.4);
+  border-radius: 16px;
+  background: rgba(37, 99, 235, 0.06);
+}
+
+.opponent-slot.is-teammate .opponent-avatar {
+  box-shadow: 0 0 0 2.5px rgba(37, 99, 235, 0.6), 0 0 12px rgba(37, 99, 235, 0.25);
+}
+
+/* --- 4.4: Dynamic Discard Pile Shadow (adapts to current color) --- */
+.discard-pile .card.stacked:last-child {
+  transition: box-shadow 0.4s ease;
+}
+
+.color-ring.red ~ .discard-pile .card.stacked:last-child {
+  box-shadow: 0 12px 28px rgba(239, 68, 68, 0.35), 0 0 20px rgba(239, 68, 68, 0.15) !important;
+}
+
+.color-ring.blue ~ .discard-pile .card.stacked:last-child {
+  box-shadow: 0 12px 28px rgba(59, 130, 246, 0.35), 0 0 20px rgba(59, 130, 246, 0.15) !important;
+}
+
+.color-ring.green ~ .discard-pile .card.stacked:last-child {
+  box-shadow: 0 12px 28px rgba(34, 197, 94, 0.35), 0 0 20px rgba(34, 197, 94, 0.15) !important;
+}
+
+.color-ring.yellow ~ .discard-pile .card.stacked:last-child {
+  box-shadow: 0 12px 28px rgba(234, 179, 8, 0.35), 0 0 20px rgba(234, 179, 8, 0.15) !important;
+}
+
+/* --- 4.5: Improved AFK Indicator --- */
+.opponent-slot .opponent-avatar-wrap::after {
+  content: '';
+  display: none;
+}
+
+.opponent-slot.is-afk .opponent-avatar {
+  opacity: 0.45;
+  filter: grayscale(0.6);
+}
+
+.opponent-slot.is-afk::after {
+  content: '💤 AFK';
+  position: absolute;
+  top: -6px;
+  right: -6px;
+  font-size: 10px;
+  font-weight: 800;
+  background: rgba(107, 114, 128, 0.9);
+  color: white;
+  padding: 2px 6px;
+  border-radius: 6px;
+  z-index: 5;
+  animation: float 3s ease infinite;
+}
+
+/* --- 4.6: Better Action Log --- */
+.action-log-item {
+  transition: opacity 0.4s, transform 0.4s;
+}
+
+.action-log-item.warning {
+  border-left-color: var(--uno-yellow, #EAB308) !important;
+}
+
+.action-log-item.success {
+  border-left-color: var(--uno-green, #22C55E) !important;
+}
+
+.action-log-item.info {
+  border-left-color: var(--uno-blue, #3B82F6) !important;
+}
+
+/* --- 4.7: Card Tooltip on Hover --- */
+.hand .card.playable::after {
+  content: attr(title);
+  position: absolute;
+  bottom: calc(100% + 6px);
+  left: 50%;
+  transform: translateX(-50%);
+  background: rgba(30, 22, 12, 0.92);
+  color: #FDF5E6;
+  font-size: 10px;
+  font-weight: 600;
+  padding: 3px 8px;
+  border-radius: 6px;
+  white-space: nowrap;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.2s;
+  z-index: 200;
+}
+
+.hand .card.playable:hover::after {
+  opacity: 1;
+}
+
+/* --- 4.8: Next Player Indicator --- */
+.opponent-slot.is-next::before {
+  content: '⏭ Próximo';
+  position: absolute;
+  bottom: -4px;
+  left: 50%;
+  transform: translateX(-50%);
+  font-size: 9px;
+  font-weight: 800;
+  color: rgba(212, 184, 150, 0.6);
+  letter-spacing: 0.5px;
+  white-space: nowrap;
+  text-transform: uppercase;
+}
+
+/* ================================================================
+   RESPONSIVE — CHAT & NEW FEATURES
+   ================================================================ */
+
+@media (max-width: 900px) {
+  .chat-drawer {
+    width: 250px;
+  }
+  .chat-drawer.collapsed {
+    transform: translateX(250px);
+  }
+}
+
+@media (max-width: 650px) {
+  .chat-drawer {
+    width: 230px;
+  }
+  .chat-drawer.collapsed {
+    transform: translateX(230px);
+  }
+  .color-suggest-popup {
+    min-width: 120px;
+    padding: 8px 10px;
+  }
+  .color-dot {
+    width: 26px;
+    height: 26px;
+  }
+}
+
+@media (max-width: 420px) {
+  .chat-drawer {
+    width: 100%;
+    max-width: 260px;
+  }
+  .chat-drawer.collapsed {
+    transform: translateX(100%);
+  }
+  .chat-toggle-btn {
+    width: 38px;
+    height: 44px;
+    font-size: 17px;
+  }
+  .hand .card.playable::after {
+    display: none; /* Hide tooltips on small mobile */
+  }
+}

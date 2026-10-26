@@ -39,6 +39,8 @@ export class UnoRoom extends Room {
     this.onMessage('swap_hand_seven', (client, message) => this.handleSwapHandSeven(client, message));
     this.onMessage('send_emote', (client, message) => this.handleSendEmote(client, message));
     this.onMessage('suggest_card', (client, message) => this.handleSuggestCard(client, message));
+    this.onMessage('suggest_color', (client, message) => this.handleSuggestColor(client, message));
+    this.onMessage('chat_message', (client, message) => this.handleChatMessage(client, message));
   }
 
   onJoin(client, options) {
@@ -664,6 +666,22 @@ export class UnoRoom extends Room {
     // Color is handled in play_card with chosenColor
   }
 
+  // Helper: send action log only to players on a specific team
+  sendTeamAction(teamId, text, type = 'info', meta = {}) {
+    this.clients.forEach(c => {
+      const pId = this.getPlayerIdBySession(c.sessionId);
+      const player = pId ? this.state.players.get(pId) : null;
+      if (player && player.teamId === teamId) {
+        c.send('game_action_log', {
+          text,
+          type,
+          meta: { ...meta, private: true, teamOnly: true },
+          timestamp: Date.now()
+        });
+      }
+    });
+  }
+
   handleSuggestCard(client, message) {
     if (this.state.phase !== 'playing') return;
     const senderId = this.getPlayerIdBySession(client.sessionId);
@@ -679,16 +697,103 @@ export class UnoRoom extends Room {
 
     this.resetAfk(senderId);
     const cardName = message.cardName || `${message.cardColor} ${message.cardValue}`;
-    this.broadcastAction(`💡 ${sender.name} sugeriu que ${target.name} jogue ${cardName}!`, 'info');
 
-    this.broadcast('partner_card_suggested', {
-      senderId,
-      senderName: sender.name,
-      targetId,
+    // Send log ONLY to teammates (not opponents)
+    this.sendTeamAction(sender.teamId, `💡 ${sender.name} sugeriu que ${target.name} jogue ${cardName}!`, 'info');
+
+    // Send suggestion event ONLY to the target partner
+    const targetClient = this.clients.find(c => this.getPlayerIdBySession(c.sessionId) === targetId);
+    if (targetClient) {
+      targetClient.send('partner_card_suggested', {
+        senderId,
+        senderName: sender.name,
+        targetId,
+        targetName: target.name,
+        cardId: message.cardId,
+        cardName
+      });
+    }
+
+    // Send confirmation to the sender
+    client.send('partner_card_suggested_confirm', {
       targetName: target.name,
-      cardId: message.cardId,
       cardName
     });
+  }
+
+  handleSuggestColor(client, { targetId, suggestedColor }) {
+    if (this.state.phase !== 'playing') return;
+    if (!this.state.houseRules?.teamMode) return;
+
+    const senderId = this.getPlayerIdBySession(client.sessionId);
+    const sender = senderId ? this.state.players.get(senderId) : null;
+    const target = targetId ? this.state.players.get(targetId) : null;
+    if (!sender || !target) return;
+    if (sender.teamId !== target.teamId) return;
+
+    const colorNames = { red: 'Vermelho', blue: 'Azul', green: 'Verde', yellow: 'Amarelo' };
+    const colorName = colorNames[suggestedColor] || suggestedColor;
+
+    // Send ONLY to the target partner
+    const targetClient = this.clients.find(c => this.getPlayerIdBySession(c.sessionId) === targetId);
+    if (targetClient) {
+      targetClient.send('partner_color_suggested', {
+        senderId,
+        senderName: sender.name,
+        suggestedColor,
+        colorName
+      });
+    }
+
+    // Confirmation to the sender
+    client.send('game_action_log', {
+      text: `🎨 Sugeriste ${colorName} para ${target.name}!`,
+      type: 'info',
+      meta: { private: true, teamOnly: true },
+      timestamp: Date.now()
+    });
+  }
+
+  handleChatMessage(client, { text, channel = 'all' }) {
+    const senderId = this.getPlayerIdBySession(client.sessionId);
+    const sender = senderId ? this.state.players.get(senderId) : null;
+    if (!sender) return;
+    if (sender.isBot) return;
+
+    // Sanitize text
+    const cleanText = (text || '').trim().substring(0, 150);
+    if (!cleanText) return;
+
+    // Rate limit: max 1 message per second
+    const now = Date.now();
+    if (!this.chatCooldowns) this.chatCooldowns = new Map();
+    const lastMsg = this.chatCooldowns.get(client.sessionId) || 0;
+    if (now - lastMsg < 1000) return;
+    this.chatCooldowns.set(client.sessionId, now);
+
+    const msgData = {
+      senderId,
+      senderName: sender.name,
+      senderAvatar: sender.avatar,
+      text: cleanText,
+      channel,
+      timestamp: Date.now()
+    };
+
+    if (channel === 'team' && this.state.houseRules?.teamMode) {
+      // Team chat — send only to teammates
+      this.clients.forEach(c => {
+        const pId = this.getPlayerIdBySession(c.sessionId);
+        const player = pId ? this.state.players.get(pId) : null;
+        if (player && player.teamId === sender.teamId) {
+          c.send('chat_message', msgData);
+        }
+      });
+    } else {
+      // Global chat
+      msgData.channel = 'all';
+      this.broadcast('chat_message', msgData);
+    }
   }
 
   afterTurn() {
