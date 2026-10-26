@@ -588,6 +588,20 @@
 }
 
 /* Bot add row */
+#lobby-bot-container {
+  width: 100%;
+}
+
+#lobby-bot-container:empty {
+  display: none;
+}
+
+#lobby-action-container {
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+}
+
 .lobby-bot-row {
   display: flex;
   align-items: center;
