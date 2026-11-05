@@ -540,13 +540,14 @@
 /* Card drawn highlight in hand */
 .card.drawn-card-highlight {
   border-color: #00FF88 !important;
-  box-shadow: 0 0 25px rgba(0, 255, 136, 0.9), 0 0 45px rgba(0, 180, 255, 0.6), 0 12px 25px rgba(0, 0, 0, 0.6) !important;
+  box-shadow: 0 0 25px rgba(0, 255, 136, 0.85), 0 8px 20px rgba(0, 0, 0, 0.5) !important;
   animation: drawn-card-pulse 1.4s infinite alternate ease-in-out;
+  will-change: transform, opacity;
 }
 
 @keyframes drawn-card-pulse {
-  0% { transform: translateY(-30px) scale(1.1); box-shadow: 0 0 20px rgba(0, 255, 136, 0.7); }
-  100% { transform: translateY(-40px) scale(1.15); box-shadow: 0 0 35px rgba(0, 255, 136, 1), 0 0 50px rgba(0, 180, 255, 0.7); }
+  0% { transform: translateY(-30px) scale(1.08) translateZ(0); opacity: 0.95; }
+  100% { transform: translateY(-38px) scale(1.14) translateZ(0); opacity: 1; }
 }
 
 /* Badge for newly drawn card in hand */
@@ -2391,9 +2392,7 @@
 }
 
 .action-log-item {
-  background: rgba(18, 14, 28, 0.88);
-  backdrop-filter: blur(8px);
-  -webkit-backdrop-filter: blur(8px);
+  background: rgba(18, 14, 28, 0.94);
   border: 1px solid rgba(255, 255, 255, 0.15);
   border-left: 3.5px solid #FFC72C;
   border-radius: 8px;
@@ -2401,9 +2400,11 @@
   font-size: 0.74rem;
   color: #FFFFFF;
   font-weight: 600;
-  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.4);
+  box-shadow: 0 4px 10px rgba(0, 0, 0, 0.4);
   animation: slide-down 0.25s ease-out;
-  transition: opacity 0.4s ease, transform 0.4s ease;
+  transition: opacity 0.3s ease, transform 0.3s ease;
+  contain: content;
+  will-change: transform, opacity;
 }
 
 .action-log-item.warning {

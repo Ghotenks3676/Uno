@@ -364,7 +364,11 @@ async function init() {
           appContainer.innerHTML = '';
           currentScreen = new GameManager(appContainer, currentRoom, playerInfo.id);
         } else {
-          currentScreen.updateGameView(state);
+          if (typeof currentScreen.requestUpdateGameView === 'function') {
+            currentScreen.requestUpdateGameView(state);
+          } else {
+            currentScreen.updateGameView(state);
+          }
         }
       } else if (phase === 'finished') {
         if (!(currentScreen instanceof GameOverScreen)) {

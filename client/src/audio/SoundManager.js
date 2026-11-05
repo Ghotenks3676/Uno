@@ -25,7 +25,45 @@ export class SoundManager {
         this.bgmPlaying = false;
         this.bgmInterval = null;
         this.isBgmMuted = localStorage.getItem('uno_bgm_muted') === 'true';
+
+        // Reusable Audio Pool for zero-latency, zero-allocation sound playback
+        this._audioPool = new Map();
+        this._preloadCommonSounds();
+
         SoundManager.instance = this;
+    }
+
+    _preloadCommonSounds() {
+        const common = [
+            '/sounds/card_play.mp3',
+            '/sounds/card_draw.mp3',
+            '/sounds/turn.mp3',
+            '/sounds/select.mp3',
+            '/sounds/penalty.mp3',
+            '/sounds/uno.mp3',
+            '/sounds/coin.mp3',
+            '/sounds/notification.mp3',
+            '/sounds/timer.mp3',
+            '/sounds/game_start.mp3',
+            '/sounds/lose.mp3'
+        ];
+        common.forEach(url => this._getPool(url));
+    }
+
+    _getPool(url) {
+        let entry = this._audioPool.get(url);
+        if (!entry) {
+            const poolSize = 3;
+            const pool = [];
+            for (let i = 0; i < poolSize; i++) {
+                const a = new Audio(url);
+                a.preload = 'auto';
+                pool.push(a);
+            }
+            entry = { pool, index: 0 };
+            this._audioPool.set(url, entry);
+        }
+        return entry;
     }
 
     setDeckTheme(themeId) {
@@ -64,12 +102,18 @@ export class SoundManager {
         return filter;
     }
 
-    // ---- Play audio from URL with fallback ----
+    // ---- Play audio from URL with reusable Audio Pool (zero-allocation) ----
     _playUrl(url, volume = 0.5) {
         try {
-            const audio = new Audio(url);
+            const entry = this._getPool(url);
+            const audio = entry.pool[entry.index];
+            entry.index = (entry.index + 1) % entry.pool.length;
             audio.volume = Math.min(1, volume * this.masterVolume * 2);
-            audio.play().catch(() => {});
+            audio.currentTime = 0;
+            const playPromise = audio.play();
+            if (playPromise !== undefined) {
+                playPromise.catch(() => {});
+            }
             return audio;
         } catch (e) {
             return null;

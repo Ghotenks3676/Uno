@@ -425,6 +425,145 @@ export class GameManager {
 
     // Chat Drawer setup
     this.setupChatDrawer();
+
+    // High-performance event delegation for local player hand
+    this.setupHandDelegation();
+  }
+
+  setupHandDelegation() {
+    const handEl = this.container.querySelector('#local-hand');
+    if (!handEl) return;
+
+    let longPressTimer = null;
+    let isLongPressTriggered = false;
+    let startX = 0;
+    let startY = 0;
+    let lastTapTime = 0;
+
+    const cancelLongPress = () => {
+      if (longPressTimer) {
+        clearTimeout(longPressTimer);
+        longPressTimer = null;
+      }
+    };
+
+    handEl.addEventListener('pointerdown', (e) => {
+      const cardEl = e.target.closest('.card');
+      if (!cardEl) return;
+      isLongPressTriggered = false;
+      startX = e.clientX;
+      startY = e.clientY;
+      cancelLongPress();
+
+      const state = this.room?.state;
+      const isMyTurn = state?.playerOrder?.[state.currentPlayerIndex] === this.localPlayerId;
+      if (isMyTurn && (cardEl.classList.contains('has-duplicates') || cardEl.classList.contains('stack-bridge-unlocked') || this.selectedCardOrder.length > 0)) {
+        longPressTimer = setTimeout(() => {
+          isLongPressTriggered = true;
+          if (navigator.vibrate) {
+            try { navigator.vibrate(40); } catch (_) {}
+          }
+          const cardId = cardEl.dataset.id;
+          const localPlayer = this.room.state.players.get(this.localPlayerId);
+          const card = localPlayer?.cards.find(c => c.id === cardId);
+          if (card) {
+            this.handleToggleCardInStack(card, localPlayer.cards, isMyTurn);
+          }
+        }, 340);
+      }
+    });
+
+    handEl.addEventListener('pointermove', (e) => {
+      if (!longPressTimer) return;
+      const dist = Math.hypot(e.clientX - startX, e.clientY - startY);
+      if (dist > 12) {
+        cancelLongPress();
+      }
+    });
+
+    handEl.addEventListener('pointerup', cancelLongPress);
+    handEl.addEventListener('pointercancel', cancelLongPress);
+
+    handEl.addEventListener('click', (e) => {
+      if (isLongPressTriggered) {
+        isLongPressTriggered = false;
+        e.preventDefault();
+        e.stopPropagation();
+        return;
+      }
+      cancelLongPress();
+
+      const cardEl = e.target.closest('.card');
+      if (!cardEl) return;
+
+      const now = Date.now();
+      if (now - lastTapTime < 200) {
+        e.preventDefault();
+        e.stopPropagation();
+        return;
+      }
+      lastTapTime = now;
+
+      const cardId = cardEl.dataset.id;
+      const state = this.room?.state;
+      if (!state) return;
+      const localPlayer = state.players.get(this.localPlayerId);
+      if (!localPlayer) return;
+      const card = localPlayer.cards.find(c => c.id === cardId);
+      if (!card) return;
+
+      const isMyTurn = state.playerOrder[state.currentPlayerIndex] === this.localPlayerId;
+
+      // Out-of-turn Jump-In click
+      if (!isMyTurn && cardEl.classList.contains('playable') && state.houseRules?.jumpIn) {
+        const topCard = state.discardPile.length > 0 ? state.discardPile[state.discardPile.length - 1] : null;
+        if (topCard && topCard.color !== 'wild' && card.color === topCard.color && card.value === topCard.value) {
+          this.room.send('jump_in', { cardId: card.id });
+          this.soundManager.playJumpInSound();
+          this.triggerScreenShake();
+          return;
+        }
+      }
+
+      // Did user tap duplicate tag or bottom pill?
+      if (e.target.closest('.duplicate-tag') || e.target.closest('.stack-bottom-pill')) {
+        e.preventDefault();
+        e.stopPropagation();
+        this.handleToggleCardInStack(card, localPlayer.cards, isMyTurn);
+        return;
+      }
+
+      // Did user tap bottom 40% of a card that has duplicates and no active stack?
+      if (e.clientY && cardEl.classList.contains('has-duplicates') && this.selectedCardOrder.length === 0) {
+        const rect = cardEl.getBoundingClientRect();
+        const isBottomZone = (e.clientY - rect.top) >= (rect.height * 0.58);
+        if (isBottomZone) {
+          e.preventDefault();
+          e.stopPropagation();
+          this.handleToggleCardInStack(card, localPlayer.cards, isMyTurn);
+          return;
+        }
+      }
+
+      this.handleCardLeftClick(card, localPlayer.cards, isMyTurn);
+    });
+
+    handEl.addEventListener('contextmenu', (e) => {
+      e.preventDefault();
+      e.stopPropagation();
+      cancelLongPress();
+      const cardEl = e.target.closest('.card');
+      if (!cardEl) return;
+      const cardId = cardEl.dataset.id;
+      const state = this.room?.state;
+      if (!state) return;
+      const localPlayer = state.players.get(this.localPlayerId);
+      const card = localPlayer?.cards.find(c => c.id === cardId);
+      const isMyTurn = state.playerOrder[state.currentPlayerIndex] === this.localPlayerId;
+      if (card) {
+        this.handleToggleCardInStack(card, localPlayer.cards, isMyTurn);
+      }
+    });
   }
 
   handleColorOptionClick(chosenColor) {
@@ -460,11 +599,28 @@ export class GameManager {
   }
 
   destroy() {
+    if (this._rafId) {
+      cancelAnimationFrame(this._rafId);
+      this._rafId = null;
+    }
     if (this.room && this.room._gameManagerUnsubscribers) {
       this.room._gameManagerUnsubscribers.forEach(unsub => {
         try { if (typeof unsub === 'function') unsub(); } catch (_) {}
       });
       this.room._gameManagerUnsubscribers = [];
+    }
+  }
+
+  requestUpdateGameView(state) {
+    if (!state || state.phase !== 'playing') return;
+    this._pendingState = state;
+    if (!this._rafId) {
+      this._rafId = requestAnimationFrame(() => {
+        this._rafId = null;
+        if (this._pendingState) {
+          this.updateGameView(this._pendingState);
+        }
+      });
     }
   }
 
@@ -1116,20 +1272,54 @@ export class GameManager {
 
   renderDiscardPile(discardPile) {
     const discardEl = this.container.querySelector('#discard-pile');
+    if (!discardEl) return;
+
     if (!discardPile || discardPile.length === 0) {
       discardEl.innerHTML = '';
+      this.lastTopCardId = null;
       return;
     }
 
-    const maxVisible = 10;
+    const currentTop = discardPile[discardPile.length - 1];
+    const isNewTop = currentTop && currentTop.id !== this.lastTopCardId;
+
+    // Fast-path: append new top card directly without tearing down previous cards
+    if (isNewTop && discardEl.children.length > 0) {
+      const prevTop = discardEl.lastElementChild;
+      if (prevTop) {
+        prevTop.style.boxShadow = '';
+        prevTop.style.opacity = '0.85';
+      }
+
+      const cardTheme = currentTop.deckTheme || 'default';
+      const cardEl = createCardElement(currentTop, true, false, cardTheme);
+      cardEl.classList.add('stacked');
+      cardEl.style.pointerEvents = 'none';
+
+      const originalIndex = discardPile.length - 1;
+      const transform = this.getCardStackTransform(currentTop.id || String(originalIndex), originalIndex);
+      cardEl.style.transform = `translate(${transform.x}px, ${transform.y}px) rotate(${transform.rot}deg)`;
+      cardEl.style.zIndex = discardEl.children.length + 1;
+      cardEl.style.boxShadow = '0 12px 28px rgba(0, 0, 0, 0.5), 0 0 20px rgba(255, 255, 255, 0.25)';
+
+      discardEl.appendChild(cardEl);
+      animateCardPlay(cardEl, this.container);
+      this.lastTopCardId = currentTop.id;
+
+      // Keep max 8 visible cards to prevent memory & compositing strain
+      while (discardEl.children.length > 8) {
+        discardEl.firstElementChild.remove();
+      }
+      return;
+    }
+
+    // Initial render or complete reshuffle
+    const maxVisible = 8;
     const startIndex = Math.max(0, discardPile.length - maxVisible);
     const visibleCards = [];
     for (let i = startIndex; i < discardPile.length; i++) {
       visibleCards.push({ card: discardPile[i], originalIndex: i });
     }
-
-    const currentTop = visibleCards[visibleCards.length - 1]?.card;
-    const isNewTop = currentTop && currentTop.id !== this.lastTopCardId;
 
     discardEl.innerHTML = '';
 
@@ -1174,28 +1364,53 @@ export class GameManager {
 
   renderLocalInfo(player, isMyTurn) {
     const infoEl = this.container.querySelector('#local-info');
-    const avatarHtml = player.avatar
-      ? `<img src="${player.avatar}" class="local-avatar" alt="${player.name}">`
-      : `<div class="local-avatar placeholder">${(player.name || 'J').charAt(0).toUpperCase()}</div>`;
+    if (!infoEl) return;
 
-    const teamTag = player.teamId ? `<span class="teammate-partner-badge" style="background:#2563EB;">TIME ${player.teamId}</span>` : '';
+    let badge = infoEl.querySelector('.local-player-badge');
+    if (!badge) {
+      const avatarHtml = player.avatar
+        ? `<img src="${player.avatar}" class="local-avatar" alt="${player.name}">`
+        : `<div class="local-avatar placeholder">${(player.name || 'J').charAt(0).toUpperCase()}</div>`;
+      const teamTag = player.teamId ? `<span class="teammate-partner-badge" style="background:#2563EB;">TIME ${player.teamId}</span>` : '';
 
-    infoEl.innerHTML = `
-      <div class="local-player-badge ${isMyTurn ? 'my-turn' : ''}">
-        ${avatarHtml}
-        <div class="local-player-text">
-          <span class="local-name">${player.name} ${teamTag}</span>
-          <span class="local-card-count">${player.cardCount} cartas</span>
+      infoEl.innerHTML = `
+        <div class="local-player-badge ${isMyTurn ? 'my-turn' : ''}">
+          ${avatarHtml}
+          <div class="local-player-text">
+            <span class="local-name">${player.name} ${teamTag}</span>
+            <span class="local-card-count">${player.cardCount} cartas</span>
+          </div>
+          <span class="local-uno-badge-slot"></span>
+          <span class="local-turn-badge-slot"></span>
         </div>
-        ${player.hasCalledUno && player.cardCount <= 2 ? '<span class="badge-uno-called">UNO!</span>' : ''}
-        ${isMyTurn ? '<span class="turn-badge">SUA VEZ!</span>' : ''}
-      </div>
-    `;
+      `;
+      badge = infoEl.querySelector('.local-player-badge');
+    }
+
+    if (!badge) return;
+    badge.classList.toggle('my-turn', isMyTurn);
+
+    const countEl = badge.querySelector('.local-card-count');
+    if (countEl && countEl.textContent !== `${player.cardCount} cartas`) {
+      countEl.textContent = `${player.cardCount} cartas`;
+    }
+
+    const unoSlot = badge.querySelector('.local-uno-badge-slot');
+    if (unoSlot) {
+      const expectedUno = player.hasCalledUno && player.cardCount <= 2 ? '<span class="badge-uno-called">UNO!</span>' : '';
+      if (unoSlot.innerHTML !== expectedUno) unoSlot.innerHTML = expectedUno;
+    }
+
+    const turnSlot = badge.querySelector('.local-turn-badge-slot');
+    if (turnSlot) {
+      const expectedTurn = isMyTurn ? '<span class="turn-badge">SUA VEZ!</span>' : '';
+      if (turnSlot.innerHTML !== expectedTurn) turnSlot.innerHTML = expectedTurn;
+    }
   }
 
   renderOpponents(state, currentPlayerId) {
     const area = this.container.querySelector('#opponents-area');
-    area.innerHTML = '';
+    if (!area) return;
 
     const order = [];
     for (let i = 0; i < state.playerOrder.length; i++) {
@@ -1206,6 +1421,11 @@ export class GameManager {
     const positions = this.getOpponentPositions(order.length - 1);
     const localPlayer = state.players.get(this.localPlayerId);
     const isTeamMode = !!state.houseRules?.teamMode;
+
+    const existingSlots = new Map();
+    area.querySelectorAll('.opponent-slot').forEach(s => {
+      if (s.dataset.playerId) existingSlots.set(s.dataset.playerId, s);
+    });
 
     let posIdx = 0;
     for (let i = 1; i < order.length; i++) {
@@ -1222,86 +1442,122 @@ export class GameManager {
       const isTeammate = isTeamMode && localPlayer?.teamId && opp.teamId && (localPlayer.teamId === opp.teamId);
       const isAfk = !!opp.isAfk;
 
-      // Determine if this opponent is NEXT to play (Phase 4: Next Player Indicator)
+      // Determine if this opponent is NEXT to play
       const nextIndex = (state.currentPlayerIndex + state.direction + state.playerOrder.length) % state.playerOrder.length;
       const nextPlayerId = state.playerOrder[nextIndex];
       const isNext = oppId === nextPlayerId && !isTurn;
 
-      const el = document.createElement('div');
-      el.className = `opponent-slot ${pos} ${isTurn ? 'active' : ''} ${isVulnerable ? 'unprotected-uno' : ''} ${isTeammate ? 'is-teammate' : ''} ${isAfk ? 'is-afk' : ''} ${isNext ? 'is-next' : ''}`;
-      el.dataset.playerId = oppId;
-      el.dataset.cardCount = opp.cardCount;
+      let el = existingSlots.get(oppId);
+      const isNew = !el;
 
-      const avatarUrl = opp.avatar || '';
-      const avatarHtml = avatarUrl
-        ? `<img src="${avatarUrl}" class="opponent-avatar" alt="${opp.name}">`
-        : `<div class="opponent-avatar placeholder">${opp.name.charAt(0).toUpperCase()}</div>`;
+      if (isNew) {
+        el = document.createElement('div');
+        el.dataset.playerId = oppId;
+        const avatarUrl = opp.avatar || '';
+        const avatarHtml = avatarUrl
+          ? `<img src="${avatarUrl}" class="opponent-avatar" alt="${opp.name}">`
+          : `<div class="opponent-avatar placeholder">${opp.name.charAt(0).toUpperCase()}</div>`;
 
-      const oppDeckTheme = opp.deckTheme || 'default';
-      const oppThemeClass = oppDeckTheme === 'onepiece' ? 'theme-onepiece' : '';
-
-      // 2v2 Mode: Show partner cards FACE-UP grouped neatly together so teammates can strategize and give hints!
-      let cardsHtml = '';
-      if (!isTeammate) {
-        cardsHtml = '<div class="opponent-cards">';
-        const showCards = Math.min(opp.cardCount, 7);
-        for (let c = 0; c < showCards; c++) {
-          cardsHtml += `<div class="card-mini card-back-mini ${oppThemeClass}"></div>`;
-        }
-        if (opp.cardCount > 7) {
-          cardsHtml += `<span class="more-cards">+${opp.cardCount - 7}</span>`;
-        }
-        cardsHtml += '</div>';
+        el.innerHTML = `
+          <div class="opponent-avatar-wrap">
+            ${avatarHtml}
+            <span class="opponent-uno-slot"></span>
+          </div>
+          <div class="opponent-info">
+            <span class="opponent-teammate-slot"></span>
+            <span class="opponent-name">${opp.name} ${opp.isBot ? '🤖' : ''}</span>
+            <span class="opponent-count">${opp.cardCount} cartas</span>
+          </div>
+          <div class="opponent-cards-wrap"></div>
+        `;
+        area.appendChild(el);
+      } else {
+        existingSlots.delete(oppId);
       }
 
-      const unoBadge = opp.hasCalledUno && opp.cardCount <= 2
-        ? '<span class="opponent-uno-badge">UNO!</span>'
-        : (isVulnerable ? '<span class="opponent-uno-alert" title="Clique para contestar!">🚨 SEM UNO!</span>' : '');
+      el.className = `opponent-slot ${pos} ${isTurn ? 'active' : ''} ${isVulnerable ? 'unprotected-uno' : ''} ${isTeammate ? 'is-teammate' : ''} ${isAfk ? 'is-afk' : ''} ${isNext ? 'is-next' : ''}`;
+      el.dataset.cardCount = opp.cardCount;
 
-      const teammateBadge = isTeammate
-        ? `<span class="teammate-partner-badge">🤝 SEU PARCEIRO (TIME ${opp.teamId})</span>`
-        : (opp.teamId ? `<span class="teammate-partner-badge" style="background: #DC2626;">TIME ${opp.teamId}</span>` : '');
+      // Update count text
+      const countEl = el.querySelector('.opponent-count');
+      if (countEl && countEl.textContent !== `${opp.cardCount} cartas`) {
+        countEl.textContent = `${opp.cardCount} cartas`;
+      }
 
-      el.innerHTML = `
-        <div class="opponent-avatar-wrap">
-          ${avatarHtml}
-          ${unoBadge}
-        </div>
-        <div class="opponent-info">
-          ${teammateBadge}
-          <span class="opponent-name">${opp.name} ${opp.isBot ? '🤖' : ''}</span>
-          <span class="opponent-count">${opp.cardCount} cartas</span>
-        </div>
-        ${cardsHtml}
-      `;
+      // Update UNO badge
+      const unoSlot = el.querySelector('.opponent-uno-slot');
+      if (unoSlot) {
+        const expectedUnoHtml = opp.hasCalledUno && opp.cardCount <= 2
+          ? '<span class="opponent-uno-badge">UNO!</span>'
+          : (isVulnerable ? '<span class="opponent-uno-alert" title="Clique para contestar!">🚨 SEM UNO!</span>' : '');
+        if (unoSlot.innerHTML !== expectedUnoHtml) {
+          unoSlot.innerHTML = expectedUnoHtml;
+        }
+      }
 
-      if (isTeammate && opp.cards && opp.cards.length > 0) {
-        const previewWrap = document.createElement('div');
-        previewWrap.className = 'teammate-hand-container';
-        previewWrap.innerHTML = `<span class="teammate-hint-instruction">💡 Toque numa carta para dar dica</span>`;
+      // Update teammate badge
+      const teamSlot = el.querySelector('.opponent-teammate-slot');
+      if (teamSlot) {
+        const expectedTeamHtml = isTeammate
+          ? `<span class="teammate-partner-badge">🤝 SEU PARCEIRO (TIME ${opp.teamId})</span>`
+          : (opp.teamId ? `<span class="teammate-partner-badge" style="background: #DC2626;">TIME ${opp.teamId}</span>` : '');
+        if (teamSlot.innerHTML !== expectedTeamHtml) {
+          teamSlot.innerHTML = expectedTeamHtml;
+        }
+      }
 
-        const previewStrip = document.createElement('div');
-        previewStrip.className = 'teammate-hand-preview';
-        previewStrip.title = 'Cartas do seu parceiro (Clique para dar dica)';
-
-        opp.cards.forEach((card, idx) => {
-          const miniEl = this.createTeammateMiniCard(card, oppId, idx);
-          previewStrip.appendChild(miniEl);
-        });
-
-        previewWrap.appendChild(previewStrip);
-        el.appendChild(previewWrap);
+      // Update cards display
+      const cardsWrap = el.querySelector('.opponent-cards-wrap');
+      if (cardsWrap) {
+        if (!isTeammate) {
+          const oppDeckTheme = opp.deckTheme || 'default';
+          const oppThemeClass = oppDeckTheme === 'onepiece' ? 'theme-onepiece' : '';
+          const showCards = Math.min(opp.cardCount, 7);
+          const cardKey = `${showCards}_${opp.cardCount}_${oppThemeClass}`;
+          if (cardsWrap.dataset.cardKey !== cardKey) {
+            cardsWrap.dataset.cardKey = cardKey;
+            let cardsHtml = '<div class="opponent-cards">';
+            for (let c = 0; c < showCards; c++) {
+              cardsHtml += `<div class="card-mini card-back-mini ${oppThemeClass}"></div>`;
+            }
+            if (opp.cardCount > 7) {
+              cardsHtml += `<span class="more-cards">+${opp.cardCount - 7}</span>`;
+            }
+            cardsHtml += '</div>';
+            cardsWrap.innerHTML = cardsHtml;
+          }
+        } else if (opp.cards) {
+          const partnerCardsKey = opp.cards.map(c => `${c.id}:${c.color}:${c.value}`).join(';');
+          if (cardsWrap.dataset.partnerCardsKey !== partnerCardsKey) {
+            cardsWrap.dataset.partnerCardsKey = partnerCardsKey;
+            cardsWrap.innerHTML = `
+              <div class="teammate-hand-container">
+                <span class="teammate-hint-instruction">💡 Toque numa carta para dar dica</span>
+                <div class="teammate-hand-preview" title="Cartas do seu parceiro (Clique para dar dica)"></div>
+              </div>
+            `;
+            const previewStrip = cardsWrap.querySelector('.teammate-hand-preview');
+            opp.cards.forEach((card, idx) => {
+              const miniEl = this.createTeammateMiniCard(card, oppId, idx);
+              previewStrip.appendChild(miniEl);
+            });
+          }
+        }
       }
 
       if (isVulnerable) {
         el.style.cursor = 'pointer';
-        el.addEventListener('click', () => {
+        el.onclick = () => {
           this.room.send('challenge_uno', { targetId: oppId });
-        });
+        };
+      } else {
+        el.style.cursor = '';
+        el.onclick = null;
       }
-
-      area.appendChild(el);
     }
+
+    // Remove slots of players who left
+    existingSlots.forEach(s => s.remove());
   }
 
   getOpponentPositions(count) {
@@ -1312,7 +1568,7 @@ export class GameManager {
       case 4: return ['left', 'top-left', 'top-right', 'right'];
       case 5: return ['left', 'top-left', 'top', 'top-right', 'right'];
       case 6: return ['bottom-left', 'left', 'top-left', 'top-right', 'right', 'bottom-right'];
-      case 7: return ['bottom-left', 'left', 'top-left', 'top', 'top-right', 'right', 'bottom-right'];
+      case 7: return ['bottom-left', 'left', 'top-left', 'top-right', 'right', 'bottom-right'];
       default: return Array(count).fill('top');
     }
   }
@@ -1371,7 +1627,7 @@ export class GameManager {
 
   renderHand(localPlayer, isMyTurn, state, topCard) {
     const handEl = this.container.querySelector('#local-hand');
-    handEl.innerHTML = '';
+    if (!handEl) return;
 
     const cards = [];
     for (let i = 0; i < localPlayer.cards.length; i++) {
@@ -1379,7 +1635,10 @@ export class GameManager {
     }
 
     const count = cards.length;
-    if (count === 0) return;
+    if (count === 0) {
+      handEl.innerHTML = '';
+      return;
+    }
 
     // Hand Sorting according to user selection
     if (this.handSortMode === 'color') {
@@ -1429,11 +1688,25 @@ export class GameManager {
       }
     }
 
+    // Map existing card DOM nodes by ID for surgical in-place reconciliation
+    const existingCardEls = new Map();
+    handEl.querySelectorAll('.card').forEach(el => {
+      if (el.dataset.id) existingCardEls.set(el.dataset.id, el);
+    });
+
+    const colorNames = { red: 'Vermelho', blue: 'Azul', green: 'Verde', yellow: 'Amarelo', wild: 'Coringa' };
+
     cards.forEach((card, index) => {
-      const cardEl = createCardElement(card, true, false, myTheme);
-      cardEl.dataset.id = card.id;
-      // Card tooltip (Phase 4)
-      const colorNames = { red: 'Vermelho', blue: 'Azul', green: 'Verde', yellow: 'Amarelo', wild: 'Coringa' };
+      let cardEl = existingCardEls.get(card.id);
+      const isNewElement = !cardEl;
+
+      if (isNewElement) {
+        cardEl = createCardElement(card, true, false, myTheme);
+        cardEl.dataset.id = card.id;
+      } else {
+        existingCardEls.delete(card.id);
+      }
+
       cardEl.title = `${this.getCardName(card)} (${colorNames[card.color] || card.color})`;
 
       if (index > 0) {
@@ -1456,189 +1729,94 @@ export class GameManager {
       const orderIndex = this.selectedCardOrder.indexOf(card.id);
       const isSelected = orderIndex !== -1;
 
+      cardEl.classList.toggle('playable', isInteractive);
+      cardEl.classList.toggle('not-playable', !isInteractive);
+      cardEl.classList.toggle('selected-stack', isSelected);
+      cardEl.classList.toggle('stack-bridge-unlocked', isInteractive && !directPlayable && (matchesActiveStack || valueGroupCanStartStack));
+      cardEl.classList.toggle('has-duplicates', isInteractive && hasDuplicates);
+
+      // Selected stack order badge
+      let orderBadge = cardEl.querySelector('.stack-order-badge');
       if (isSelected) {
-        cardEl.classList.add('selected-stack');
         const isLastSelected = orderIndex === this.selectedCardOrder.length - 1 && this.selectedCardOrder.length >= 2;
-        const badge = document.createElement('div');
-        badge.className = 'stack-order-badge' + (isLastSelected ? ' top-card-badge' : '');
-        badge.textContent = isLastSelected ? `${orderIndex + 1}º (Topo)` : `${orderIndex + 1}º`;
-        cardEl.appendChild(badge);
+        const badgeText = isLastSelected ? `${orderIndex + 1}º (Topo)` : `${orderIndex + 1}º`;
+        if (!orderBadge) {
+          orderBadge = document.createElement('div');
+          cardEl.appendChild(orderBadge);
+        }
+        orderBadge.className = 'stack-order-badge' + (isLastSelected ? ' top-card-badge' : '');
+        orderBadge.textContent = badgeText;
+      } else if (orderBadge) {
+        orderBadge.remove();
       }
 
-      // Highlight newly drawn card if active
-      if (this.drawnCardInfo && card.id === this.drawnCardInfo.card?.id) {
-        cardEl.classList.add('newly-drawn-card');
-        const newBadge = document.createElement('span');
-        newBadge.className = 'new-card-badge';
-        newBadge.textContent = 'Nova 🎴';
-        cardEl.appendChild(newBadge);
-        if (this.drawnCardInfo.canPlay) {
-          cardEl.classList.add('drawn-card-highlight');
+      // Newly drawn card highlight badge
+      const isNewlyDrawn = !!(this.drawnCardInfo && card.id === this.drawnCardInfo.card?.id);
+      cardEl.classList.toggle('newly-drawn-card', isNewlyDrawn);
+      cardEl.classList.toggle('drawn-card-highlight', isNewlyDrawn && !!this.drawnCardInfo?.canPlay);
+      let newBadge = cardEl.querySelector('.new-card-badge');
+      if (isNewlyDrawn) {
+        if (!newBadge) {
+          newBadge = document.createElement('span');
+          newBadge.className = 'new-card-badge';
+          newBadge.textContent = 'Nova 🎴';
+          cardEl.appendChild(newBadge);
         }
+      } else if (newBadge && !isJumpInCard) {
+        newBadge.remove();
       }
 
-      // Highlight card suggested by teammate (2v2 mode)
-      if (this.suggestedCardId && card.id === this.suggestedCardId) {
-        cardEl.classList.add('partner-suggested-card');
-        const hintBadge = document.createElement('span');
-        hintBadge.className = 'hint-card-badge';
-        hintBadge.innerHTML = '💡 Dica!';
-        cardEl.appendChild(hintBadge);
+      // Teammate suggestion hint badge (2v2 mode)
+      const isSuggested = !!(this.suggestedCardId && card.id === this.suggestedCardId);
+      cardEl.classList.toggle('partner-suggested-card', isSuggested);
+      let hintBadge = cardEl.querySelector('.hint-card-badge');
+      if (isSuggested) {
+        if (!hintBadge) {
+          hintBadge = document.createElement('span');
+          hintBadge.className = 'hint-card-badge';
+          hintBadge.innerHTML = '💡 Dica!';
+          cardEl.appendChild(hintBadge);
+        }
+      } else if (hintBadge) {
+        hintBadge.remove();
       }
 
-      if (isInteractive) {
-        cardEl.classList.add('playable');
-
-        if (!directPlayable && (matchesActiveStack || valueGroupCanStartStack)) {
-          cardEl.classList.add('stack-bridge-unlocked');
+      // Jump-in out of turn badge
+      if (isJumpInCard) {
+        if (!newBadge) {
+          newBadge = document.createElement('span');
+          newBadge.className = 'new-card-badge';
+          cardEl.appendChild(newBadge);
         }
+        newBadge.style.background = '#EF4444';
+        newBadge.textContent = '⚡ CORTE';
+        cardEl.style.boxShadow = '0 0 16px rgba(239, 68, 68, 0.85)';
+      } else if (!isNewlyDrawn && cardEl.style.boxShadow && cardEl.style.boxShadow.includes('239, 68, 68')) {
+        cardEl.style.boxShadow = '';
+      }
 
-        if (isJumpInCard) {
-          cardEl.style.boxShadow = '0 0 20px rgba(239, 68, 68, 0.9)';
-          const jumpBadge = document.createElement('span');
-          jumpBadge.className = 'new-card-badge';
-          jumpBadge.style.background = '#EF4444';
-          jumpBadge.textContent = '⚡ CORTE';
-          cardEl.appendChild(jumpBadge);
-        }
-
-        if (hasDuplicates) {
-          cardEl.classList.add('has-duplicates');
-
-          // Duplicate counter badge (top-right)
-          const dupTag = document.createElement('span');
+      // Duplicate counter and bottom pill
+      let dupTag = cardEl.querySelector('.duplicate-tag');
+      let bottomPill = cardEl.querySelector('.stack-bottom-pill');
+      if (isInteractive && hasDuplicates) {
+        if (!dupTag) {
+          dupTag = document.createElement('span');
           dupTag.className = 'duplicate-tag';
           dupTag.title = 'Toque para selecionar e empilhar';
-          dupTag.textContent = `${sameValueCards.length}x ⚡`;
-
-          let lastDupTap = 0;
-          const onDupAction = (e) => {
-            e.stopPropagation();
-            e.preventDefault();
-            const now = Date.now();
-            if (now - lastDupTap < 260) return;
-            lastDupTap = now;
-            this.handleToggleCardInStack(card, cards, isMyTurn);
-          };
-
-          dupTag.addEventListener('click', onDupAction);
-          dupTag.addEventListener('touchend', onDupAction);
           cardEl.appendChild(dupTag);
+        }
+        dupTag.textContent = `${sameValueCards.length}x ⚡`;
 
-          // Dedicated bottom selector pill ("⚡ Empilhar")
-          const bottomPill = document.createElement('span');
+        if (!bottomPill) {
+          bottomPill = document.createElement('span');
           bottomPill.className = 'stack-bottom-pill';
           bottomPill.textContent = '⚡ Empilhar';
           bottomPill.title = 'Toque na parte inferior para empilhar';
-
-          let lastPillTap = 0;
-          const onPillAction = (e) => {
-            e.stopPropagation();
-            e.preventDefault();
-            const now = Date.now();
-            if (now - lastPillTap < 260) return;
-            lastPillTap = now;
-            this.handleToggleCardInStack(card, cards, isMyTurn);
-          };
-
-          bottomPill.addEventListener('click', onPillAction);
-          bottomPill.addEventListener('touchend', onPillAction);
           cardEl.appendChild(bottomPill);
         }
-
-        // --- Press & Hold (Long-Press) for Mobile Stacking ---
-        let longPressTimer = null;
-        let isLongPressTriggered = false;
-        let startX = 0;
-        let startY = 0;
-        let lastCardAction = 0;
-
-        const cancelLongPress = () => {
-          if (longPressTimer) {
-            clearTimeout(longPressTimer);
-            longPressTimer = null;
-          }
-        };
-
-        const onPointerDown = (e) => {
-          isLongPressTriggered = false;
-          startX = e.clientX;
-          startY = e.clientY;
-          cancelLongPress();
-
-          if (isMyTurn && (hasDuplicates || matchesActiveStack)) {
-            longPressTimer = setTimeout(() => {
-              isLongPressTriggered = true;
-              if (navigator.vibrate) {
-                try { navigator.vibrate(40); } catch (_) {}
-              }
-              this.handleToggleCardInStack(card, cards, isMyTurn);
-            }, 360);
-          }
-        };
-
-        const onPointerMove = (e) => {
-          if (!longPressTimer) return;
-          const dist = Math.hypot(e.clientX - startX, e.clientY - startY);
-          if (dist > 12) {
-            cancelLongPress();
-          }
-        };
-
-        cardEl.addEventListener('pointerdown', onPointerDown);
-        cardEl.addEventListener('pointermove', onPointerMove);
-        cardEl.addEventListener('pointerup', cancelLongPress);
-        cardEl.addEventListener('pointercancel', cancelLongPress);
-
-        // --- Click / Tap Handler ---
-        const onCardAction = (e) => {
-          if (isLongPressTriggered) {
-            isLongPressTriggered = false;
-            if (e) { e.preventDefault(); e.stopPropagation(); }
-            return;
-          }
-          cancelLongPress();
-
-          const now = Date.now();
-          if (now - lastCardAction < 260) {
-            if (e) { e.preventDefault(); e.stopPropagation(); }
-            return;
-          }
-          lastCardAction = now;
-
-          // Out-of-turn Jump-In click
-          if (isJumpInCard && !isMyTurn) {
-            this.room.send('jump_in', { cardId: card.id });
-            this.soundManager.playJumpInSound();
-            this.triggerScreenShake();
-            return;
-          }
-
-          // Check if user tapped the bottom area of the card
-          if (e && e.clientY && hasDuplicates && this.selectedCardOrder.length === 0) {
-            const rect = cardEl.getBoundingClientRect();
-            const isBottomZone = (e.clientY - rect.top) >= (rect.height * 0.58);
-            if (isBottomZone) {
-              if (e) { e.preventDefault(); e.stopPropagation(); }
-              this.handleToggleCardInStack(card, cards, isMyTurn);
-              return;
-            }
-          }
-
-          this.handleCardLeftClick(card, cards, isMyTurn);
-        };
-
-        cardEl.addEventListener('click', onCardAction);
-
-        // --- Right-Click on PC to toggle in stack order ---
-        cardEl.addEventListener('contextmenu', (e) => {
-          e.preventDefault();
-          e.stopPropagation();
-          cancelLongPress();
-          this.handleToggleCardInStack(card, cards, isMyTurn);
-        });
       } else {
-        cardEl.classList.add('not-playable');
+        if (dupTag) dupTag.remove();
+        if (bottomPill) bottomPill.remove();
       }
 
       const angle = startAngle + (angleStep * index);
@@ -1648,8 +1826,14 @@ export class GameManager {
         : `rotate(${angle}deg) translateY(${yOffset}px)`;
       cardEl.style.zIndex = isSelected ? 100 + index : index + 1;
 
-      handEl.appendChild(cardEl);
+      // Ensure proper DOM position
+      if (handEl.children[index] !== cardEl) {
+        handEl.insertBefore(cardEl, handEl.children[index] || null);
+      }
     });
+
+    // Remove cards no longer in hand
+    existingCardEls.forEach(el => el.remove());
   }
 
   handleToggleCardInStack(card, allCards, isMyTurn) {

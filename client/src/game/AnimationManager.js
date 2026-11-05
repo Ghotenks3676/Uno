@@ -12,10 +12,11 @@ export function spawnParticles(container, colors, count = 12, style = 'default',
     const rect = container.getBoundingClientRect();
     const cx = originX !== null ? originX : rect.width / 2;
     const cy = originY !== null ? originY : rect.height / 2;
+    const actualCount = Math.min(count, 12);
 
-    for (let i = 0; i < count; i++) {
+    for (let i = 0; i < actualCount; i++) {
         const p = document.createElement('div');
-        const size = 5 + Math.random() * 7;
+        const size = 5 + Math.random() * 6;
         p.style.cssText = `
             position: absolute;
             width: ${size}px;
@@ -26,19 +27,20 @@ export function spawnParticles(container, colors, count = 12, style = 'default',
             z-index: 999;
             left: ${cx}px;
             top: ${cy}px;
-            box-shadow: 0 0 10px ${particleColors[0]};
-            transform: translate(-50%, -50%) scale(0);
+            box-shadow: 0 0 6px ${particleColors[0]};
+            transform: translate3d(-50%, -50%, 0) scale(0);
+            will-change: transform, opacity;
         `;
 
-        const angle = (Math.PI * 2 * i) / count + (Math.random() - 0.5) * 0.5;
-        const dist = 70 + Math.random() * 110;
+        const angle = (Math.PI * 2 * i) / actualCount + (Math.random() - 0.5) * 0.5;
+        const dist = 60 + Math.random() * 80;
         const dx = Math.cos(angle) * dist;
         const dy = Math.sin(angle) * dist;
-        const duration = 500 + Math.random() * 400;
+        const duration = 450 + Math.random() * 300;
 
         p.animate([
-            { transform: 'translate(-50%, -50%) scale(0) rotate(0deg)', opacity: 1 },
-            { transform: `translate(calc(-50% + ${dx}px), calc(-50% + ${dy}px)) scale(${style === 'portal' ? 1.6 : 1}) rotate(${Math.random() * 720}deg)`, opacity: 0 }
+            { transform: 'translate3d(-50%, -50%, 0) scale(0) rotate(0deg)', opacity: 1 },
+            { transform: `translate3d(calc(-50% + ${dx}px), calc(-50% + ${dy}px), 0) scale(${style === 'portal' ? 1.5 : 1}) rotate(${Math.random() * 360}deg)`, opacity: 0 }
         ], { duration, easing: 'cubic-bezier(0.16, 1, 0.3, 1)', fill: 'forwards' });
 
         container.appendChild(p);
@@ -113,8 +115,9 @@ export function flyCardToCenter({ startRect, card, cards, container, onLand, dur
                     // Table bump effect
                     const table = container.querySelector('#game-table') || container;
                     table.classList.remove('table-bump');
-                    void table.offsetWidth; // trigger reflow
-                    table.classList.add('table-bump');
+                    requestAnimationFrame(() => {
+                        table.classList.add('table-bump');
+                    });
 
                     // Landing particles
                     const themeId = CoinManager.getInstance().getEquippedDeck();
