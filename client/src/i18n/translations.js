@@ -194,6 +194,17 @@ export const TRANSLATIONS = {
     back_to_lobby: 'Voltar ao Lobby',
     waiting_host_restart: 'Aguardando o anfitrião reiniciar...',
     individual_bonus: '⚡ Bônus Individual',
+
+    // Audio Settings
+    audio_settings_btn: '🔊 Som',
+    audio_settings_title: '🔊 Configurações de Áudio',
+    audio_master: 'Volume Geral',
+    audio_music: 'Música Ambiente',
+    audio_sfx: 'Efeitos das Cartas (SFX)',
+    audio_ui: 'Sons da Interface (UI)',
+    audio_mute_all: 'Silenciar Tudo',
+    audio_unmute_all: 'Áudio Ativo',
+    audio_preview_hint: 'Ajuste os controlos para pré-visualizar o volume.',
   },
 
   en: {
@@ -379,6 +390,17 @@ export const TRANSLATIONS = {
     back_to_lobby: 'Back to Lobby',
     waiting_host_restart: 'Waiting for host to restart...',
     individual_bonus: '⚡ Individual Bonus',
+
+    // Audio Settings
+    audio_settings_btn: '🔊 Sound',
+    audio_settings_title: '🔊 Audio Settings',
+    audio_master: 'Master Volume',
+    audio_music: 'Background Music',
+    audio_sfx: 'Card Effects (SFX)',
+    audio_ui: 'Interface Sounds (UI)',
+    audio_mute_all: 'Mute All',
+    audio_unmute_all: 'Audio Enabled',
+    audio_preview_hint: 'Adjust sliders to preview each volume level.',
   },
 };
 

@@ -19,6 +19,7 @@ import {
   animateDraw4Challenge
 } from './AnimationManager.js';
 import { SoundManager } from '../audio/SoundManager.js';
+import { AudioSettingsModal } from '../ui/AudioSettingsModal.js';
 import CoinManager from './CoinManager.js';
 import Shop from '../ui/Shop.js';
 import {
@@ -87,6 +88,9 @@ export class GameManager {
           </button>
           <button id="btn-bgm-toggle" class="bgm-toggle-btn" title="${t('bgm_off')}">
             ${this.soundManager.bgmPlaying ? t('bgm_on') : t('bgm_off')}
+          </button>
+          <button id="btn-game-audio-settings" class="bgm-toggle-btn" title="Configurações de Áudio">
+            🎚️
           </button>
           <button id="btn-game-shop" class="game-shop-btn" title="${t('shop_title')}" style="position: static;">
             <span class="coin-icon">🪙</span>
@@ -365,6 +369,15 @@ export class GameManager {
         bgmBtn.style.color = this.bgmPlaying ? '#16A34A' : '#7A6952';
       });
     }
+
+    const audioSettingsBtn = this.container.querySelector('#btn-game-audio-settings');
+    if (audioSettingsBtn) {
+      audioSettingsBtn.addEventListener('click', () => {
+        AudioSettingsModal.open();
+      });
+    }
+
+    this.soundManager.setMusicScene('match');
 
     // Reduced Motion Toggle button
     const motionBtn = this.container.querySelector('#btn-game-motion');

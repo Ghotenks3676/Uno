@@ -1,6 +1,7 @@
 import CoinManager from '../game/CoinManager.js';
 import Shop from './Shop.js';
 import { SoundManager } from '../audio/SoundManager.js';
+import { AudioSettingsModal } from './AudioSettingsModal.js';
 import { getTheme } from '../game/DeckThemes.js';
 import { CustomModal } from './CustomModal.js';
 import {
@@ -62,6 +63,9 @@ export class MainMenu {
         <button id="btn-toggle-motion" class="menu-utility-btn ${reduced ? 'active' : ''}" title="${t('motion_tooltip')}">
           ${reduced ? '♿' : '✨'}
         </button>
+        <button id="btn-audio-settings" class="menu-utility-btn" title="Configurações de Áudio">
+          🔊
+        </button>
         <button id="btn-menu-leaderboard" class="menu-utility-btn" title="${t('leaderboard_btn')}">
           🏆 ${t('leaderboard_btn')}
         </button>
@@ -118,6 +122,7 @@ export class MainMenu {
     `;
 
     this.attachEvents();
+    this.soundManager.setMusicScene('lobby');
   }
 
   attachEvents() {
@@ -179,9 +184,16 @@ export class MainMenu {
     const btnMotion = this.container.querySelector('#btn-toggle-motion');
     if (btnMotion) {
       btnMotion.addEventListener('click', () => {
-        this.soundManager.playCardSound();
+        this.soundManager.playButtonClickSound();
         toggleReducedMotion();
         this.render();
+      });
+    }
+
+    const btnAudioSettings = this.container.querySelector('#btn-audio-settings');
+    if (btnAudioSettings) {
+      btnAudioSettings.addEventListener('click', () => {
+        AudioSettingsModal.open();
       });
     }
 

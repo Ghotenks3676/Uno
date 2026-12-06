@@ -62,6 +62,7 @@ export class GameOverScreen {
       isTeamMode && localPlayer?.teamId && winningTeam && localPlayer.teamId === winningTeam;
     const isSoloWinner = !isTeamMode && state.winnerId === localPlayerId;
     const hasWon = isTeamWinner || isSoloWinner;
+    soundManager.setMusicScene(hasWon ? 'victory' : 'defeat');
 
     if (hasWon) {
       soundManager.playWinSound();
