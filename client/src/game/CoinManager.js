@@ -1,192 +1,243 @@
 /**
- * CoinManager: gerencia saldo de moedas e baralhos adquiridos SEPARADAMENTE para cada jogador
- * Sincronizado com o banco de dados do servidor (UserDatabase)
+ * CoinManager: manages user coins, owned decks, and session token synced with the authoritative server DB.
  */
+import { t } from '../i18n/translations.js';
+
 export default class CoinManager {
-    static instance = null;
+  static instance = null;
 
-    static getInstance(userId = null) {
-        if (!CoinManager.instance) {
-            CoinManager.instance = new CoinManager(userId || 'default_user');
-        } else if (userId && CoinManager.instance.userId !== userId) {
-            CoinManager.instance.setUserId(userId);
+  static getInstance(userId = null) {
+    if (!CoinManager.instance) {
+      CoinManager.instance = new CoinManager(userId || 'default_user');
+    } else if (userId && CoinManager.instance.userId !== userId) {
+      CoinManager.instance.setUserId(userId);
+    }
+    return CoinManager.instance;
+  }
+
+  constructor(userId = 'default_user') {
+    this.userId = userId;
+    this.sessionToken = sessionStorage.getItem('uno_session_token') || null;
+    this.init();
+  }
+
+  setUserId(newUserId) {
+    if (!newUserId || this.userId === newUserId) return;
+    this.userId = newUserId;
+    this.init();
+  }
+
+  setSessionToken(token) {
+    this.sessionToken = token || null;
+    if (this.sessionToken) {
+      sessionStorage.setItem('uno_session_token', this.sessionToken);
+    } else {
+      sessionStorage.removeItem('uno_session_token');
+    }
+  }
+
+  getSessionToken() {
+    return this.sessionToken || sessionStorage.getItem('uno_session_token') || null;
+  }
+
+  getPrefix() {
+    return `uno_u_${this.userId}_`;
+  }
+
+  init() {
+    const prefix = this.getPrefix();
+
+    const storedCoins = localStorage.getItem(prefix + 'coins');
+    this.coins = storedCoins !== null ? parseInt(storedCoins, 10) || 0 : 0;
+
+    try {
+      this.decksOwned = JSON.parse(localStorage.getItem(prefix + 'decks_owned'));
+      if (!Array.isArray(this.decksOwned) || this.decksOwned.length === 0) {
+        this.decksOwned = ['default'];
+      }
+    } catch (_) {
+      this.decksOwned = ['default'];
+    }
+
+    if (!this.decksOwned.includes('default')) this.decksOwned.push('default');
+    this.equippedDeck = localStorage.getItem(prefix + 'equipped_deck') || 'default';
+    this._saveLocal();
+  }
+
+  async apiFetch(endpoint, options = {}) {
+    const headers = { ...(options.headers || {}) };
+    const token = this.getSessionToken();
+    if (token && !headers.Authorization) {
+      headers.Authorization = `Bearer ${token}`;
+    }
+
+    const finalOptions = { ...options, headers };
+    const isDiscordDomain =
+      window.location.hostname.includes('discordsays.com') ||
+      window.location.hostname.includes('discordsez.com');
+
+    if (isDiscordDomain) {
+      try {
+        const res = await fetch(`/.proxy${endpoint}`, finalOptions);
+        if (res && res.status !== 404) return res;
+      } catch (_) {}
+    }
+
+    return await fetch(endpoint, finalOptions);
+  }
+
+  /**
+   * Ensure standalone guest user has a valid server-signed session token.
+   */
+  async ensureGuestSession(name = 'Jogador') {
+    try {
+      const res = await this.apiFetch('/api/auth/guest', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          sessionToken: this.getSessionToken(),
+          name,
+        }),
+      });
+      if (res && res.ok) {
+        const data = await res.json();
+        if (data.success && data.sessionToken && data.user) {
+          this.setSessionToken(data.sessionToken);
+          this.setUserId(data.user.id);
+          this._applyServerUser(data.user);
+          return data.user;
         }
-        return CoinManager.instance;
+      }
+    } catch (err) {
+      console.warn('Sessão offline, usando modo local:', err);
+    }
+    return null;
+  }
+
+  async syncWithServer(playerProfile = {}) {
+    try {
+      const res = await this.apiFetch('/api/user/sync', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          name: playerProfile.name || 'Jogador',
+          avatar: playerProfile.avatar || null,
+        }),
+      });
+
+      if (res && res.ok) {
+        const data = await res.json();
+        if (data.success && data.user) {
+          this._applyServerUser(data.user);
+        }
+      }
+    } catch (err) {
+      console.warn('Sync com servidor offline:', err);
+    }
+  }
+
+  _applyServerUser(user) {
+    if (!user) return;
+    this.coins = Number(user.coins) || 0;
+    if (Array.isArray(user.decksOwned)) {
+      this.decksOwned = user.decksOwned;
+    }
+    if (user.equippedDeck) {
+      this.equippedDeck = user.equippedDeck;
+    }
+    this._saveLocal();
+  }
+
+  getBalance() {
+    return this.coins;
+  }
+
+  applyServerRewards(newBalance, fallbackCoinsAdded = 0) {
+    if (typeof newBalance === 'number' && Number.isFinite(newBalance)) {
+      this.coins = Math.max(0, newBalance);
+    } else if (fallbackCoinsAdded > 0) {
+      this.coins += fallbackCoinsAdded;
+    }
+    this._saveLocal();
+    return this.coins;
+  }
+
+  /**
+   * Authoritative purchase against the server (server enforces price & balance).
+   */
+  async purchaseDeck(deckId) {
+    if (this.isDeckOwned(deckId)) {
+      return { success: false, balance: this.coins, error: t('owned') };
     }
 
-    constructor(userId = 'default_user') {
-        this.userId = userId;
-        this.init();
-    }
-
-    setUserId(newUserId) {
-        if (!newUserId || this.userId === newUserId) return;
-        this.userId = newUserId;
-        this.init();
-    }
-
-    getPrefix() {
-        return `uno_u_${this.userId}_`;
-    }
-
-    init() {
-        const prefix = this.getPrefix();
-
-        // 1. Carrega saldo específico do jogador (iniciando em 0 para novos jogadores)
-        const storedCoins = localStorage.getItem(prefix + 'coins');
-        if (storedCoins !== null) {
-            this.coins = parseInt(storedCoins, 10) || 0;
+    try {
+      const res = await this.apiFetch('/api/user/purchase', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ deckId }),
+      });
+      const data = await res.json();
+      if (res.ok && data.success) {
+        if (data.user) {
+          this._applyServerUser(data.user);
         } else {
-            this.coins = 0;
+          if (!this.decksOwned.includes(deckId)) this.decksOwned.push(deckId);
+          this.equippedDeck = deckId;
+          if (typeof data.balance === 'number') this.coins = data.balance;
+          this._saveLocal();
         }
-
-        // 2. Baralhos adquiridos do jogador
-        try {
-            this.decksOwned = JSON.parse(localStorage.getItem(prefix + 'decks_owned'));
-            if (!Array.isArray(this.decksOwned) || this.decksOwned.length === 0) {
-                this.decksOwned = ['default'];
-            }
-        } catch (_) {
-            this.decksOwned = ['default'];
-        }
-
-        if (!this.decksOwned.includes('default')) this.decksOwned.push('default');
-
-        // 3. Baralho equipado do jogador
-        this.equippedDeck = localStorage.getItem(prefix + 'equipped_deck') || 'default';
-
-        this._saveLocal();
+        return { success: true, balance: this.coins };
+      }
+      return {
+        success: false,
+        balance: typeof data.balance === 'number' ? data.balance : this.coins,
+        error: data.error || t('insufficient_coins'),
+      };
+    } catch (err) {
+      return {
+        success: false,
+        balance: this.coins,
+        error: 'Erro de conexão com o servidor.',
+      };
     }
+  }
 
-    /**
-     * Auxiliar para chamadas ao servidor que funciona em túnel, localhost e no proxy do Discord (.proxy)
-     */
-    async apiFetch(endpoint, options = {}) {
-        const isDiscordDomain = window.location.hostname.includes('discordsays.com') || window.location.hostname.includes('discordsez.com');
+  isDeckOwned(deckId) {
+    return this.decksOwned.includes(deckId);
+  }
 
-        if (isDiscordDomain) {
-            try {
-                const res = await fetch(`/.proxy${endpoint}`, options);
-                if (res && res.ok) return res;
-            } catch (_) {}
-        }
+  getOwnedDecks() {
+    return [...this.decksOwned];
+  }
 
-        return await fetch(endpoint, options);
-    }
+  getEquippedDeck() {
+    return this.equippedDeck;
+  }
 
-    /**
-     * Sincroniza dados com o banco de dados do servidor
-     */
-    async syncWithServer(playerProfile = {}) {
-        try {
-            const res = await this.apiFetch('/api/user/sync', {
-                method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({
-                    userId: this.userId,
-                    name: playerProfile.name || 'Jogador',
-                    avatar: playerProfile.avatar || null
-                })
-            });
+  async equipDeck(deckId) {
+    if (!this.isDeckOwned(deckId)) return false;
+    this.equippedDeck = deckId;
+    this._saveLocal();
 
-            if (res && res.ok) {
-                const data = await res.json();
-                if (data.success && data.user) {
-                    this.coins = data.user.coins;
-                    if (Array.isArray(data.user.decksOwned)) {
-                        this.decksOwned = data.user.decksOwned;
-                    }
-                    if (data.user.equippedDeck) {
-                        this.equippedDeck = data.user.equippedDeck;
-                    }
-                    this._saveLocal();
-                }
-            }
-        } catch (err) {
-            console.warn('Sync com servidor offline, usando dados locais:', err);
-        }
-    }
+    try {
+      const res = await this.apiFetch('/api/user/equip', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ deckId }),
+      });
+      if (res && res.ok) {
+        const data = await res.json();
+        if (data.user) this._applyServerUser(data.user);
+      }
+    } catch (_) {}
 
-    getBalance() {
-        return this.coins;
-    }
+    return true;
+  }
 
-    addCoins(amount) {
-        if (amount > 0) {
-            this.coins += amount;
-            this._saveLocal();
-        }
-        return this.coins;
-    }
-
-    spendCoins(amount) {
-        if (amount <= 0) return true;
-        if (this.coins >= amount) {
-            this.coins -= amount;
-            this._saveLocal();
-            return true;
-        }
-        return false;
-    }
-
-    purchaseDeck(deckId, price) {
-        if (this.isDeckOwned(deckId)) {
-            return { success: false, balance: this.coins, error: 'Baralho já adquirido.' };
-        }
-
-        if (this.spendCoins(price)) {
-            this.decksOwned.push(deckId);
-            this.equippedDeck = deckId;
-            this._saveLocal();
-
-            // Envia ao servidor em segundo plano
-            this._postServer('/api/user/purchase', { userId: this.userId, deckId, price });
-
-            return { success: true, balance: this.coins };
-        }
-        
-        return { success: false, balance: this.coins, error: 'Moedas insuficientes!' };
-    }
-
-    isDeckOwned(deckId) {
-        return this.decksOwned.includes(deckId);
-    }
-
-    getOwnedDecks() {
-        return [...this.decksOwned];
-    }
-
-    getEquippedDeck() {
-        return this.equippedDeck;
-    }
-
-    equipDeck(deckId) {
-        if (this.isDeckOwned(deckId)) {
-            this.equippedDeck = deckId;
-            this._saveLocal();
-
-            // Envia ao servidor em segundo plano
-            this._postServer('/api/user/equip', { userId: this.userId, deckId });
-
-            return true;
-        }
-        return false;
-    }
-
-    async _postServer(endpoint, body) {
-        try {
-            await this.apiFetch(endpoint, {
-                method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify(body)
-            });
-        } catch (_) {}
-    }
-
-    _saveLocal() {
-        const prefix = this.getPrefix();
-        localStorage.setItem(prefix + 'coins', this.coins.toString());
-        localStorage.setItem(prefix + 'decks_owned', JSON.stringify(this.decksOwned));
-        localStorage.setItem(prefix + 'equipped_deck', this.equippedDeck);
-    }
+  _saveLocal() {
+    const prefix = this.getPrefix();
+    localStorage.setItem(prefix + 'coins', this.coins.toString());
+    localStorage.setItem(prefix + 'decks_owned', JSON.stringify(this.decksOwned));
+    localStorage.setItem(prefix + 'equipped_deck', this.equippedDeck);
+  }
 }

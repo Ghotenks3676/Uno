@@ -7,5 +7,8 @@ client/dist/
 *.log
 client-debug.log
 server/data/client-debug.log
+server/data/uno.db
+server/data/uno.db-wal
+server/data/uno.db-shm
 .DS_Store
 Thumbs.db

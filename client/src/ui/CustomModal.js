@@ -1,22 +1,26 @@
 import { SoundManager } from '../audio/SoundManager.js';
+import { t } from '../i18n/translations.js';
+
+function escapeHtml(str) {
+  const div = document.createElement('div');
+  div.textContent = String(str ?? '');
+  return div.innerHTML;
+}
 
 /**
- * Custom Modal & Alert System (replaces native alert/prompt with smooth ivory 3D modals)
+ * Custom Modal & Alert System (smooth ivory 3D modals matching the game's identity)
  */
 export class CustomModal {
-  /**
-   * Shows a prompt modal for text input (e.g. changing username)
-   */
   static prompt({
-    title = 'Digite seu nome',
+    title = t('player_name_title'),
     subtitle = '',
     defaultValue = '',
-    placeholder = 'Seu nome...',
-    confirmText = 'Salvar',
-    cancelText = 'Cancelar',
+    placeholder = t('player_name_placeholder'),
+    confirmText = t('save'),
+    cancelText = t('cancel'),
     maxLength = 20,
     onConfirm = () => {},
-    onCancel = () => {}
+    onCancel = () => {},
   }) {
     const soundManager = SoundManager.getInstance();
     soundManager.playCardSound();
@@ -25,24 +29,22 @@ export class CustomModal {
     backdrop.className = 'custom-modal-backdrop';
 
     backdrop.innerHTML = `
-      <div class="custom-modal-card">
+      <div class="custom-modal-card" role="dialog" aria-modal="true">
         <div class="uno-pill-badge">UNO</div>
-        <h3 class="custom-modal-title">${title}</h3>
-        ${subtitle ? `<p class="custom-modal-subtitle">${subtitle}</p>` : ''}
-        
-        <input 
-          type="text" 
-          class="custom-modal-input" 
-          value="${defaultValue}" 
-          placeholder="${placeholder}"
+        <h3 class="custom-modal-title">${escapeHtml(title)}</h3>
+        ${subtitle ? `<p class="custom-modal-subtitle">${escapeHtml(subtitle)}</p>` : ''}
+        <input
+          type="text"
+          class="custom-modal-input"
+          value="${escapeHtml(defaultValue)}"
+          placeholder="${escapeHtml(placeholder)}"
           maxlength="${maxLength}"
           autocomplete="off"
           spellcheck="false"
         />
-
         <div class="custom-modal-actions">
-          <button class="btn-uno-red btn-modal-cancel">${cancelText}</button>
-          <button class="btn-uno-green btn-modal-confirm">${confirmText}</button>
+          <button class="btn-uno-red btn-modal-cancel">${escapeHtml(cancelText)}</button>
+          <button class="btn-uno-green btn-modal-confirm">${escapeHtml(confirmText)}</button>
         </div>
       </div>
     `;
@@ -53,7 +55,6 @@ export class CustomModal {
     const btnConfirm = backdrop.querySelector('.btn-modal-confirm');
     const btnCancel = backdrop.querySelector('.btn-modal-cancel');
 
-    // Auto-focus and select
     setTimeout(() => {
       input.focus();
       input.select();
@@ -84,12 +85,10 @@ export class CustomModal {
     btnConfirm.addEventListener('click', handleConfirm);
     btnCancel.addEventListener('click', handleCancel);
 
-    // Close on backdrop click (outside the modal card)
     backdrop.addEventListener('click', (e) => {
       if (e.target === backdrop) handleCancel();
     });
 
-    // Keyboard handlers
     input.addEventListener('keydown', (e) => {
       if (e.key === 'Enter') {
         e.preventDefault();
@@ -101,15 +100,12 @@ export class CustomModal {
     });
   }
 
-  /**
-   * Shows an alert modal (e.g. error, warning, notice)
-   */
   static alert({
-    title = 'Atenção',
+    title = t('attention'),
     message = '',
-    confirmText = 'Entendido',
+    confirmText = t('understood'),
     type = 'info',
-    onConfirm = () => {}
+    onConfirm = () => {},
   }) {
     const soundManager = SoundManager.getInstance();
     soundManager.playTurnSound();
@@ -117,18 +113,17 @@ export class CustomModal {
     const backdrop = document.createElement('div');
     backdrop.className = 'custom-modal-backdrop';
 
-    const icon = type === 'error' ? '⚠️' : (type === 'success' ? '🎉' : 'ℹ️');
+    const icon = type === 'error' ? '⚠️' : type === 'success' ? '🎉' : 'ℹ️';
     const btnClass = type === 'error' ? 'btn-uno-red' : 'btn-uno-green';
 
     backdrop.innerHTML = `
-      <div class="custom-modal-card">
+      <div class="custom-modal-card" role="alertdialog" aria-modal="true">
         <div class="uno-pill-badge">UNO</div>
         <div class="custom-modal-icon">${icon}</div>
-        <h3 class="custom-modal-title">${title}</h3>
-        <p class="custom-modal-subtitle">${message}</p>
-
+        <h3 class="custom-modal-title">${escapeHtml(title)}</h3>
+        <p class="custom-modal-subtitle">${escapeHtml(message)}</p>
         <div class="custom-modal-actions single">
-          <button class="${btnClass} btn-modal-confirm">${confirmText}</button>
+          <button class="${btnClass} btn-modal-confirm">${escapeHtml(confirmText)}</button>
         </div>
       </div>
     `;

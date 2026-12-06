@@ -1,10 +1,11 @@
 import CoinManager from '../game/CoinManager.js';
 import { getTheme } from '../game/DeckThemes.js';
 import { createCardElement } from './CardRenderer.js';
+import { isReducedMotion, t, getColorLabel } from '../i18n/translations.js';
 
 // ---- Particle system for theme effects ----
 export function spawnParticles(container, colors, count = 12, style = 'default', originX = null, originY = null) {
-    if (!container) return;
+    if (!container || isReducedMotion()) return;
     const themeId = CoinManager.getInstance().getEquippedDeck();
     const theme = getTheme(themeId);
     const particleColors = colors || theme.particleColors || ['#ED1C24', '#0956BF', '#379711', '#ECD407'];
@@ -51,7 +52,7 @@ export function spawnParticles(container, colors, count = 12, style = 'default',
 // ---- Realistic 3D Card Flight to Center ----
 export function flyCardToCenter({ startRect, card, cards, container, onLand, duration = 520 }) {
     return new Promise(resolve => {
-        if (!container || !startRect) {
+        if (!container || !startRect || isReducedMotion()) {
             if (onLand) onLand();
             return resolve();
         }
@@ -196,7 +197,7 @@ export function showCardPlayedBanner(container, playerName, avatarUrl, card, cou
 // ---- Draw card flight from deck to hand ----
 export function flyCardFromDeck({ targetRect, container, duration = 340 }) {
     return new Promise(resolve => {
-        if (!container || !targetRect) return resolve();
+        if (!container || !targetRect || isReducedMotion()) return resolve();
 
         const drawEl = container.querySelector('#draw-pile');
         if (!drawEl) return resolve();
