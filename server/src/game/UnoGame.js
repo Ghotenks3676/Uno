@@ -1,10 +1,9 @@
-import { Deck } from './Deck.js';
+import { Deck, VALID_COLORS } from './Deck.js';
 import { CardSchema } from '../schema/GameState.js';
 
 /**
  * UNO Game Engine
- * Manages all game rules, card validation, stacking, and win detection.
- * Operates on the Colyseus GameStateSchema directly.
+ * Authoritative rules engine operating on Colyseus GameStateSchema.
  */
 export class UnoGame {
   constructor(state, CardSchemaClass) {
@@ -21,46 +20,62 @@ export class UnoGame {
     this.deck = new Deck();
     this.deck.initialize();
 
-    // Deal 7 cards to each player
     this.state.playerOrder.forEach((playerId, index) => {
       const player = this.state.players.get(playerId);
       if (!player) return;
 
       if (this.state.houseRules?.teamMode) {
-        player.teamId = (index % 2 === 0) ? 'A' : 'B';
+        player.teamId = index % 2 === 0 ? 'A' : 'B';
       } else {
         player.teamId = '';
       }
       player.isAfk = false;
+      player.score = 0;
+      player.cardsPlayed = 0;
+      player.unoCalls = 0;
+      player.biggestStack = 0;
 
       player.cards.clear();
       const drawn = this.deck.draw(7);
-      drawn.forEach(c => {
-        const card = this.createCardSchema(c);
-        player.cards.push(card);
+      drawn.forEach((c) => {
+        player.cards.push(this.createCardSchema(c, player.deckTheme || 'default'));
       });
       player.cardCount = player.cards.length;
       player.hasCalledUno = false;
     });
 
-    // Flip starting card (must be a number card)
+    // Flip starting card (must be a standard number card 0-9)
     this.state.discardPile.clear();
     let startCard = this.deck.draw(1)[0];
-    while (startCard.color === 'wild' || ['skip', 'reverse', 'draw2'].includes(startCard.value)) {
+    let guard = 0;
+    while (
+      startCard &&
+      (startCard.color === 'wild' || ['skip', 'reverse', 'draw2'].includes(startCard.value)) &&
+      guard < 108
+    ) {
       this.deck.putBack(startCard);
       this.deck.shuffle();
       startCard = this.deck.draw(1)[0];
+      guard++;
     }
 
-    const startCardSchema = this.createCardSchema(startCard);
-    this.state.discardPile.push(startCardSchema);
-    this.state.currentColor = startCard.color;
+    if (startCard) {
+      const startCardSchema = this.createCardSchema(startCard);
+      this.state.discardPile.push(startCardSchema);
+      this.state.currentColor = VALID_COLORS.includes(startCard.color) ? startCard.color : 'red';
+    } else {
+      this.state.currentColor = 'red';
+    }
+
     this.state.drawPileCount = this.deck.remaining();
     this.state.currentPlayerIndex = 0;
     this.state.direction = 1;
     this.state.stackCount = 0;
     this.state.stackActive = false;
     this.state.winnerId = '';
+    this.state.winningTeam = '';
+    this.state.pendingActionType = '';
+    this.state.pendingActionPlayerId = '';
     this.state.phase = 'playing';
     this.lastColorBeforeWild = null;
   }
@@ -74,22 +89,17 @@ export class UnoGame {
     return schema;
   }
 
-  /**
-   * Get the top card from the discard pile
-   */
   getTopCard() {
     if (this.state.discardPile.length === 0) return null;
     return this.state.discardPile[this.state.discardPile.length - 1];
   }
 
-  /**
-   * Check if a card can be played on the current top card
-   */
   canPlay(card) {
+    if (!card) return false;
     const topCard = this.getTopCard();
     if (!topCard) return true;
 
-    // During stacking, only matching draw cards can be played
+    // During draw stacking, only matching draw cards can be stacked
     if (this.state.stackActive) {
       if (topCard.value === 'draw2') {
         return card.value === 'draw2' || card.value === 'wild_draw4';
@@ -100,21 +110,13 @@ export class UnoGame {
       return false;
     }
 
-    // Wild cards can always be played
     if (card.color === 'wild') return true;
-
-    // Same color
     if (card.color === this.state.currentColor) return true;
-
-    // Same value/type
     if (card.value === topCard.value) return true;
 
     return false;
   }
 
-  /**
-   * Get all valid cards a player can play
-   */
   getValidCards(playerId) {
     const player = this.state.players.get(playerId);
     if (!player) return [];
@@ -129,19 +131,31 @@ export class UnoGame {
   }
 
   /**
-   * Play multiple cards of matching value from a player's hand
-   * Returns { success: boolean, cards?: array, card?: object }
+   * Play one or more cards of matching value from a player's hand.
    */
   playCards(playerId, cardIds, chosenColor = null) {
-    if (!Array.isArray(cardIds)) {
-      cardIds = [cardIds];
+    if (this.state.phase !== 'playing') {
+      return { success: false, error: 'Partida não está ativa' };
     }
-    if (cardIds.length === 0) return { success: false };
+    if (this.state.pendingActionType === 'seven_swap') {
+      return { success: false, error: 'Aguardando escolha de troca de mão (Regra 7)' };
+    }
+
+    if (!Array.isArray(cardIds)) {
+      cardIds = cardIds ? [cardIds] : [];
+    }
+    if (cardIds.length === 0) {
+      return { success: false, error: 'Nenhuma carta selecionada' };
+    }
+
+    // Reject duplicate card IDs (prevents card cloning / effect amplification)
+    if (new Set(cardIds).size !== cardIds.length) {
+      return { success: false, error: 'Cartas duplicadas na jogada' };
+    }
 
     const player = this.state.players.get(playerId);
-    if (!player) return { success: false };
+    if (!player) return { success: false, error: 'Jogador inválido' };
 
-    // Verify all cards are in player's hand
     const cardsToPlay = [];
     for (const id of cardIds) {
       let found = null;
@@ -151,25 +165,32 @@ export class UnoGame {
           break;
         }
       }
-      if (!found) return { success: false, error: 'Carta não encontrada' };
+      if (!found) return { success: false, error: 'Carta não encontrada na mão' };
       cardsToPlay.push(found);
     }
 
-    // All cards in a stack must have the same value/effect
+    // All cards in a stack must have the same value
     const baseValue = cardsToPlay[0].value;
     for (let i = 1; i < cardsToPlay.length; i++) {
       if (cardsToPlay[i].value !== baseValue) {
-        return { success: false, error: 'Todas as cartas empilhadas devem ter o mesmo número/efeito' };
+        return { success: false, error: 'Todas as cartas empilhadas devem ter o mesmo símbolo' };
       }
     }
 
-    // At least ONE of the cards in the stack must be valid against the top card
-    const validIndex = cardsToPlay.findIndex(c => this.canPlay(c));
+    // At least one card in the stack must be playable on the current top card
+    const validIndex = cardsToPlay.findIndex((c) => this.canPlay(c));
     if (validIndex === -1) {
       return { success: false, error: 'Nenhuma das cartas selecionadas pode ser jogada na mesa' };
     }
 
-    // Move the valid card to the first position so it enters the discard pile first
+    const lastCardCandidate = cardsToPlay[cardsToPlay.length - 1];
+    if (lastCardCandidate.color === 'wild' && chosenColor !== null && chosenColor !== undefined) {
+      if (!VALID_COLORS.includes(chosenColor)) {
+        return { success: false, error: 'Cor escolhida inválida' };
+      }
+    }
+
+    // Ensure the valid bridge card enters the discard pile first
     if (validIndex > 0) {
       const [validCard] = cardsToPlay.splice(validIndex, 1);
       cardsToPlay.unshift(validCard);
@@ -186,17 +207,22 @@ export class UnoGame {
     }
     player.cardCount = player.cards.length;
 
-    // Push cards to discard pile and accumulate effects
+    // Update discard pile and accumulate effects
     let skipCount = 0;
+    const numPlayers = this.state.playerOrder.length;
     const playerTheme = player.deckTheme || 'default';
+
     for (let i = 0; i < cardsToPlay.length; i++) {
       const c = cardsToPlay[i];
-      const discardCard = this.createCardSchema({ id: c.id, color: c.color, value: c.value }, playerTheme);
+      const discardCard = this.createCardSchema(
+        { id: c.id, color: c.color, value: c.value },
+        playerTheme
+      );
       this.state.discardPile.push(discardCard);
 
       if (c.value === 'reverse') {
         this.state.direction *= -1;
-        if (this.state.playerOrder.length === 2) {
+        if (numPlayers === 2) {
           skipCount++;
         }
       } else if (c.value === 'skip') {
@@ -210,29 +236,26 @@ export class UnoGame {
       }
     }
 
-    // Set current color based on the last card played (or chosenColor if wild)
+    // Cap visible/stored discard pile history while preserving cards for recycling?
+    // Deck.reshuffleFromDiscard handles full recycling when drawPile reaches 0.
     const lastCard = cardsToPlay[cardsToPlay.length - 1];
     if (lastCard.color === 'wild') {
       this.lastColorBeforeWild = this.state.currentColor;
-      this.state.currentColor = chosenColor || 'red';
+      this.state.currentColor = VALID_COLORS.includes(chosenColor) ? chosenColor : 'red';
     } else {
+      this.lastColorBeforeWild = null;
       this.state.currentColor = lastCard.color;
     }
 
     this.state.drawPileCount = this.deck.remaining();
 
-    // Check for win
+    // Check for win immediately
     if (player.cardCount === 0) {
-      this.state.phase = 'finished';
-      this.state.winnerId = playerId;
-      if (this.state.houseRules?.teamMode && player.teamId) {
-        this.state.winningTeam = player.teamId;
-      }
-      this.calculateScores();
+      this._markWin(playerId);
       return {
         success: true,
-        cards: cardsToPlay.map(c => ({ id: c.id, color: c.color, value: c.value, deckTheme: playerTheme })),
-        card: { id: lastCard.id, color: lastCard.color, value: lastCard.value, deckTheme: playerTheme }
+        cards: cardsToPlay.map((c) => ({ id: c.id, color: c.color, value: c.value, deckTheme: playerTheme })),
+        card: { id: lastCard.id, color: lastCard.color, value: lastCard.value, deckTheme: playerTheme },
       };
     }
 
@@ -240,19 +263,20 @@ export class UnoGame {
     let requiresSevenSwap = false;
     let didRotateZero = false;
     if (this.state.houseRules?.sevenZero) {
-      if (lastCard.value === '7') {
+      if (lastCard.value === '7' && numPlayers >= 2) {
         requiresSevenSwap = true;
+        this.state.pendingActionType = 'seven_swap';
+        this.state.pendingActionPlayerId = playerId;
       } else if (lastCard.value === '0') {
         this.rotateHands(this.state.direction);
         didRotateZero = true;
       }
     }
 
-    // Move to next turn with skips if any
-    let step = this.state.direction;
-    const numPlayers = this.state.playerOrder.length;
-    if (numPlayers > 0) {
-      let totalStep = step * (1 + skipCount);
+    // Advance turn unless waiting for Rule 7 swap target selection
+    if (!requiresSevenSwap && numPlayers > 0) {
+      const step = this.state.direction;
+      const totalStep = step * (1 + skipCount);
       let next = (this.state.currentPlayerIndex + totalStep) % numPlayers;
       while (next < 0) next += numPlayers;
       this.state.currentPlayerIndex = next;
@@ -262,9 +286,36 @@ export class UnoGame {
       success: true,
       requiresSevenSwap,
       didRotateZero,
-      cards: cardsToPlay.map(c => ({ id: c.id, color: c.color, value: c.value, deckTheme: playerTheme })),
-      card: { id: lastCard.id, color: lastCard.color, value: lastCard.value, deckTheme: playerTheme }
+      skipCount,
+      cards: cardsToPlay.map((c) => ({ id: c.id, color: c.color, value: c.value, deckTheme: playerTheme })),
+      card: { id: lastCard.id, color: lastCard.color, value: lastCard.value, deckTheme: playerTheme },
     };
+  }
+
+  /**
+   * Complete Rule 7 swap and advance to the next player's turn.
+   */
+  completeSevenSwap(player1Id, player2Id) {
+    if (this.state.pendingActionType !== 'seven_swap' || this.state.pendingActionPlayerId !== player1Id) {
+      return { success: false, error: 'Nenhuma troca de mão pendente para este jogador' };
+    }
+    if (!player2Id || player1Id === player2Id) {
+      return { success: false, error: 'Alvo de troca inválido' };
+    }
+
+    const ok = this.swapHands(player1Id, player2Id);
+    if (!ok) {
+      return { success: false, error: 'Jogador alvo não encontrado' };
+    }
+
+    this.state.pendingActionType = '';
+    this.state.pendingActionPlayerId = '';
+
+    if (this.state.phase === 'playing') {
+      this.nextTurn();
+    }
+
+    return { success: true };
   }
 
   /**
@@ -279,22 +330,17 @@ export class UnoGame {
     const p2Cards = p2.cards.toArray();
 
     p1.cards.clear();
-    p2Cards.forEach(c => p1.cards.push(this.createCardSchema(c)));
+    p2Cards.forEach((c) => p1.cards.push(this.createCardSchema(c, p1.deckTheme || 'default')));
     p1.cardCount = p1.cards.length;
+    p1.hasCalledUno = false;
 
     p2.cards.clear();
-    p1Cards.forEach(c => p2.cards.push(this.createCardSchema(c)));
+    p1Cards.forEach((c) => p2.cards.push(this.createCardSchema(c, p2.deckTheme || 'default')));
     p2.cardCount = p2.cards.length;
+    p2.hasCalledUno = false;
 
-    // Check if swap resulted in win
     if (p1.cardCount === 0 || p2.cardCount === 0) {
-      this.state.phase = 'finished';
-      this.state.winnerId = p1.cardCount === 0 ? player1Id : player2Id;
-      const winner = this.state.players.get(this.state.winnerId);
-      if (this.state.houseRules?.teamMode && winner?.teamId) {
-        this.state.winningTeam = winner.teamId;
-      }
-      this.calculateScores();
+      this._markWin(p1.cardCount === 0 ? player1Id : player2Id);
     }
 
     return true;
@@ -307,7 +353,7 @@ export class UnoGame {
     const order = this.state.playerOrder.toArray ? this.state.playerOrder.toArray() : [...this.state.playerOrder];
     if (order.length <= 1) return;
 
-    const handSnapshots = order.map(id => {
+    const handSnapshots = order.map((id) => {
       const p = this.state.players.get(id);
       return p ? p.cards.toArray() : [];
     });
@@ -318,21 +364,29 @@ export class UnoGame {
       const targetPlayer = this.state.players.get(order[i]);
       if (targetPlayer) {
         targetPlayer.cards.clear();
-        handSnapshots[fromIdx].forEach(c => targetPlayer.cards.push(this.createCardSchema(c)));
+        handSnapshots[fromIdx].forEach((c) =>
+          targetPlayer.cards.push(this.createCardSchema(c, targetPlayer.deckTheme || 'default'))
+        );
         targetPlayer.cardCount = targetPlayer.cards.length;
+        targetPlayer.hasCalledUno = false;
       }
     }
   }
 
   /**
-   * Jump-In (Corte): Play an identical card out of turn
+   * Jump-In (Corte): Play an identical colored card out of turn.
    */
   jumpIn(playerId, cardId) {
     if (!this.state.houseRules?.jumpIn) return { success: false, error: 'Regra de corte desativada' };
     if (this.state.phase !== 'playing') return { success: false, error: 'Partida não está ativa' };
+    if (this.state.pendingActionType === 'seven_swap') {
+      return { success: false, error: 'Aguardando conclusão da troca de mão' };
+    }
 
     const topCard = this.getTopCard();
-    if (!topCard) return { success: false, error: 'Mesa vazia' };
+    if (!topCard || topCard.color === 'wild') {
+      return { success: false, error: 'Não é possível cortar esta carta' };
+    }
 
     const player = this.state.players.get(playerId);
     if (!player) return { success: false, error: 'Jogador inválido' };
@@ -347,8 +401,7 @@ export class UnoGame {
     if (cardIdx === -1) return { success: false, error: 'Carta não encontrada na mão' };
     const card = player.cards[cardIdx];
 
-    // Must be EXACT same color AND value as top card
-    if (card.color !== topCard.color || card.value !== topCard.value) {
+    if (card.color === 'wild' || card.color !== topCard.color || card.value !== topCard.value) {
       return { success: false, error: 'Para cortar, a carta deve ter a mesma cor e o mesmo valor!' };
     }
 
@@ -360,50 +413,71 @@ export class UnoGame {
     const playerTheme = player.deckTheme || 'default';
     const discardCard = this.createCardSchema({ id: card.id, color: card.color, value: card.value }, playerTheme);
     this.state.discardPile.push(discardCard);
+    this.state.currentColor = card.color;
+    this.lastColorBeforeWild = null;
 
     // Apply special card effects
+    let skipCount = 0;
+    const numPlayers = this.state.playerOrder.length;
     if (card.value === 'reverse') {
       this.state.direction *= -1;
+      if (numPlayers === 2) {
+        skipCount++;
+      }
+    } else if (card.value === 'skip') {
+      skipCount++;
     } else if (card.value === 'draw2') {
       this.state.stackCount += 2;
       this.state.stackActive = true;
     }
 
-    // Turn jumps immediately to the NEXT player after the cutter!
     const cutterIdx = this.state.playerOrder.indexOf(playerId);
     if (cutterIdx !== -1) {
-      let step = this.state.direction;
-      let next = (cutterIdx + step) % this.state.playerOrder.length;
-      while (next < 0) next += this.state.playerOrder.length;
-      this.state.currentPlayerIndex = next;
+      this.state.currentPlayerIndex = cutterIdx;
     }
 
-    // Check for win
     if (player.cardCount === 0) {
-      this.state.phase = 'finished';
-      this.state.winnerId = playerId;
-      if (this.state.houseRules?.teamMode && player.teamId) {
-        this.state.winningTeam = player.teamId;
+      this._markWin(playerId);
+      return {
+        success: true,
+        card: { id: card.id, color: card.color, value: card.value, deckTheme: playerTheme },
+      };
+    }
+
+    let requiresSevenSwap = false;
+    let didRotateZero = false;
+    if (this.state.houseRules?.sevenZero) {
+      if (card.value === '7' && numPlayers >= 2) {
+        requiresSevenSwap = true;
+        this.state.pendingActionType = 'seven_swap';
+        this.state.pendingActionPlayerId = playerId;
+      } else if (card.value === '0') {
+        this.rotateHands(this.state.direction);
+        didRotateZero = true;
       }
-      this.calculateScores();
+    }
+
+    if (!requiresSevenSwap && cutterIdx !== -1 && numPlayers > 0) {
+      const totalStep = this.state.direction * (1 + skipCount);
+      let next = (cutterIdx + totalStep) % numPlayers;
+      while (next < 0) next += numPlayers;
+      this.state.currentPlayerIndex = next;
     }
 
     return {
       success: true,
-      card: { id: card.id, color: card.color, value: card.value, deckTheme: playerTheme }
+      requiresSevenSwap,
+      didRotateZero,
+      card: { id: card.id, color: card.color, value: card.value, deckTheme: playerTheme },
     };
   }
 
-  /**
-   * Play a single card from a player's hand
-   */
   playCard(playerId, cardId, chosenColor = null) {
     return this.playCards(playerId, [cardId], chosenColor);
   }
 
   /**
-   * Draw cards for a player. If stack is active, draws stack amount.
-   * Returns { count: number, cards: array, wasPenalty: boolean, canPlayDrawn: boolean }
+   * Draw cards for a player. If stack is active, draws accumulated penalty.
    */
   drawCards(playerId, advanceTurn = true) {
     const player = this.state.players.get(playerId);
@@ -418,20 +492,22 @@ export class UnoGame {
       wasPenalty = true;
     }
 
-    const drawn = this.deck.draw(countToDraw);
+    const drawn = this.deck.draw(countToDraw, this.state.discardPile);
     const drawnSchemas = [];
-    drawn.forEach(c => {
-      const card = this.createCardSchema(c);
+    drawn.forEach((c) => {
+      const card = this.createCardSchema(c, player.deckTheme || 'default');
       player.cards.push(card);
       drawnSchemas.push(card);
     });
     player.cardCount = player.cards.length;
+    if (player.cardCount > 1) {
+      player.hasCalledUno = false;
+    }
     this.state.drawPileCount = this.deck.remaining();
 
     const canPlayDrawn = drawnSchemas.length === 1 && !wasPenalty ? this.canPlay(drawnSchemas[0]) : false;
 
-    // After drawing, move to next turn if it was a penalty or if explicitly requested
-    if (wasPenalty || advanceTurn) {
+    if (wasPenalty || advanceTurn || drawnSchemas.length === 0) {
       this.nextTurn();
     }
 
@@ -439,29 +515,27 @@ export class UnoGame {
       count: drawn.length,
       cards: drawnSchemas,
       wasPenalty,
-      canPlayDrawn
+      canPlayDrawn,
     };
   }
 
-  /**
-   * Force a player to draw cards (penalty) without advancing turn
-   */
   forceDrawCards(playerId, count) {
     const player = this.state.players.get(playerId);
-    if (!player) return;
+    if (!player || count <= 0) return 0;
 
-    const drawn = this.deck.draw(count);
-    drawn.forEach(c => {
-      const card = this.createCardSchema(c);
+    const drawn = this.deck.draw(count, this.state.discardPile);
+    drawn.forEach((c) => {
+      const card = this.createCardSchema(c, player.deckTheme || 'default');
       player.cards.push(card);
     });
     player.cardCount = player.cards.length;
+    if (player.cardCount > 1) {
+      player.hasCalledUno = false;
+    }
     this.state.drawPileCount = this.deck.remaining();
+    return drawn.length;
   }
 
-  /**
-   * Advance to the next player's turn
-   */
   nextTurn(skip = false) {
     const numPlayers = this.state.playerOrder.length;
     if (numPlayers === 0) return;
@@ -470,19 +544,33 @@ export class UnoGame {
     if (skip) step *= 2;
 
     let next = (this.state.currentPlayerIndex + step) % numPlayers;
-    if (next < 0) next += numPlayers;
+    while (next < 0) next += numPlayers;
 
     this.state.currentPlayerIndex = next;
   }
 
-  /**
-   * Calculate final scores when someone wins
-   */
+  _markWin(winnerId) {
+    this.state.phase = 'finished';
+    this.state.winnerId = winnerId;
+    this.state.pendingActionType = '';
+    this.state.pendingActionPlayerId = '';
+    const winner = this.state.players.get(winnerId);
+    if (this.state.houseRules?.teamMode && winner?.teamId) {
+      this.state.winningTeam = winner.teamId;
+    }
+    this.calculateScores();
+  }
+
   calculateScores() {
     let totalScore = 0;
+    const isTeam = Boolean(this.state.houseRules?.teamMode && this.state.winningTeam);
 
-    this.state.players.forEach(player => {
-      if (player.id !== this.state.winnerId) {
+    this.state.players.forEach((player) => {
+      const isWinningSide = isTeam
+        ? player.teamId === this.state.winningTeam
+        : player.id === this.state.winnerId;
+
+      if (!isWinningSide) {
         for (let i = 0; i < player.cards.length; i++) {
           const card = player.cards[i];
           if (['skip', 'reverse', 'draw2'].includes(card.value)) {
@@ -496,13 +584,18 @@ export class UnoGame {
       }
     });
 
-    const winner = this.state.players.get(this.state.winnerId);
-    if (winner) winner.score += totalScore;
+    if (isTeam) {
+      this.state.players.forEach((player) => {
+        if (player.teamId === this.state.winningTeam) {
+          player.score += totalScore;
+        }
+      });
+    } else {
+      const winner = this.state.players.get(this.state.winnerId);
+      if (winner) winner.score += totalScore;
+    }
   }
 
-  /**
-   * Check if the last +4 play was a bluff (player had a card matching the previous color)
-   */
   checkDraw4Bluff(lastPlayerId) {
     const player = this.state.players.get(lastPlayerId);
     if (!player) return false;
@@ -510,14 +603,11 @@ export class UnoGame {
     const prevColor = this.lastColorBeforeWild;
     if (!prevColor) return false;
 
-    let hasMatchingColor = false;
     for (let i = 0; i < player.cards.length; i++) {
       if (player.cards[i].color === prevColor) {
-        hasMatchingColor = true;
-        break;
+        return true;
       }
     }
-
-    return hasMatchingColor;
+    return false;
   }
 }

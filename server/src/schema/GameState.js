@@ -1,4 +1,4 @@
-import { Schema, MapSchema, ArraySchema, type } from '@colyseus/schema';
+import { Schema, MapSchema, ArraySchema, type, filter } from '@colyseus/schema';
 
 export class CardSchema extends Schema {
   constructor(id = '', color = '', value = '', deckTheme = 'default') {
@@ -32,6 +32,9 @@ export class PlayerSchema extends Schema {
     this.deckTheme = 'default';
     this.teamId = '';
     this.isAfk = false;
+    this.cardsPlayed = 0;
+    this.unoCalls = 0;
+    this.biggestStack = 0;
   }
 }
 type('string')(PlayerSchema.prototype, 'id');
@@ -39,6 +42,23 @@ type('string')(PlayerSchema.prototype, 'sessionId');
 type('string')(PlayerSchema.prototype, 'name');
 type('string')(PlayerSchema.prototype, 'avatar');
 type([CardSchema])(PlayerSchema.prototype, 'cards');
+// Filter private cards: only the owning client (or their 2v2 teammate) receives card objects over the network.
+filter(function (client, value, root) {
+  if (!client || !client.sessionId) return false;
+  if (client.sessionId === this.sessionId) return true;
+
+  if (root?.houseRules?.teamMode && this.teamId) {
+    let viewerTeamId = '';
+    root.players.forEach((p) => {
+      if (p.sessionId === client.sessionId) {
+        viewerTeamId = p.teamId;
+      }
+    });
+    return Boolean(viewerTeamId && viewerTeamId === this.teamId);
+  }
+  return false;
+})(PlayerSchema.prototype, 'cards');
+
 type('number')(PlayerSchema.prototype, 'cardCount');
 type('boolean')(PlayerSchema.prototype, 'isBot');
 type('boolean')(PlayerSchema.prototype, 'hasCalledUno');
@@ -49,6 +69,9 @@ type('string')(PlayerSchema.prototype, 'botDifficulty');
 type('string')(PlayerSchema.prototype, 'deckTheme');
 type('string')(PlayerSchema.prototype, 'teamId');
 type('boolean')(PlayerSchema.prototype, 'isAfk');
+type('number')(PlayerSchema.prototype, 'cardsPlayed');
+type('number')(PlayerSchema.prototype, 'unoCalls');
+type('number')(PlayerSchema.prototype, 'biggestStack');
 
 export class HouseRulesSchema extends Schema {
   constructor() {
@@ -87,6 +110,8 @@ export class GameStateSchema extends Schema {
     this.maxPlayers = 8;
     this.message = '';
     this.messageType = 'info';
+    this.pendingActionType = '';
+    this.pendingActionPlayerId = '';
     this.houseRules = new HouseRulesSchema();
   }
 }
@@ -108,4 +133,6 @@ type('string')(GameStateSchema.prototype, 'roomCode');
 type('number')(GameStateSchema.prototype, 'maxPlayers');
 type('string')(GameStateSchema.prototype, 'message');
 type('string')(GameStateSchema.prototype, 'messageType');
+type('string')(GameStateSchema.prototype, 'pendingActionType');
+type('string')(GameStateSchema.prototype, 'pendingActionPlayerId');
 type(HouseRulesSchema)(GameStateSchema.prototype, 'houseRules');
