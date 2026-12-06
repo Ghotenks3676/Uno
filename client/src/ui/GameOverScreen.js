@@ -1,9 +1,55 @@
 import { showConfetti } from '../game/AnimationManager.js';
 import { SoundManager } from '../audio/SoundManager.js';
 import CoinManager from '../game/CoinManager.js';
+import { t, isReducedMotion } from '../i18n/translations.js';
+
+function escapeHtml(str) {
+  const div = document.createElement('div');
+  div.textContent = String(str ?? '');
+  return div.innerHTML;
+}
 
 export class GameOverScreen {
-  show(container, state, room, localPlayerId) {
+  constructor() {
+    this.container = null;
+    this.state = null;
+    this.room = null;
+    this.localPlayerId = null;
+    this._rewardTimer = null;
+  }
+
+  destroy() {
+    if (this._rewardTimer) {
+      clearTimeout(this._rewardTimer);
+      this._rewardTimer = null;
+    }
+    if (this.container) {
+      this.container.querySelectorAll('.confetti').forEach((c) => c.remove());
+    }
+  }
+
+  updateRewards(rewards) {
+    if (!this.container || !rewards) return;
+    const coinsEl = this.container.querySelector('#gameover-coins-earned');
+    const breakdownEl = this.container.querySelector('#gameover-coins-breakdown');
+    if (coinsEl) {
+      coinsEl.textContent = t('coins_earned', { coins: rewards.totalCoins });
+    }
+    if (breakdownEl) {
+      breakdownEl.innerHTML = `${this._baseLabel || ''}: <strong>+${rewards.baseCoins}</strong>${
+        rewards.individualBonus > 0
+          ? ` | ${t('individual_bonus')}: <strong>+${rewards.individualBonus}</strong>`
+          : ''
+      }`;
+    }
+  }
+
+  show(container, state, room, localPlayerId, serverRewards = null) {
+    this.container = container;
+    this.state = state;
+    this.room = room;
+    this.localPlayerId = localPlayerId;
+
     const soundManager = SoundManager.getInstance();
     const coinManager = CoinManager.getInstance();
     const isLocalHost = state.hostId === localPlayerId;
@@ -12,9 +58,9 @@ export class GameOverScreen {
     const localPlayer = state.players.get(localPlayerId);
     const winner = state.players.get(state.winnerId);
 
-    // In team mode, both partners in the winning team are winners!
-    const isTeamWinner = isTeamMode && localPlayer?.teamId && winningTeam && (localPlayer.teamId === winningTeam);
-    const isSoloWinner = !isTeamMode && (state.winnerId === localPlayerId);
+    const isTeamWinner =
+      isTeamMode && localPlayer?.teamId && winningTeam && localPlayer.teamId === winningTeam;
+    const isSoloWinner = !isTeamMode && state.winnerId === localPlayerId;
     const hasWon = isTeamWinner || isSoloWinner;
 
     if (hasWon) {
@@ -23,131 +69,180 @@ export class GameOverScreen {
       soundManager.playLoseSound();
     }
 
-    // Sort players by cardCount ascending (winner = 0 cards first)
     const sortedPlayers = [];
-    state.players.forEach(p => sortedPlayers.push(p));
+    state.players.forEach((p) => sortedPlayers.push(p));
     sortedPlayers.sort((a, b) => a.cardCount - b.cardCount);
 
-    // Calculate rewards: Team/Placement base + Individual performance bonuses
     let baseCoins = 0;
     let baseLabel = '';
     if (isTeamMode) {
       if (isTeamWinner) {
         baseCoins = 150;
-        baseLabel = `Vitória da Dupla (Time ${winningTeam})`;
+        baseLabel = t('teammate_team', { team: winningTeam });
       } else {
         baseCoins = 40;
-        baseLabel = `Participação em Dupla (Time ${localPlayer?.teamId || 'A'})`;
+        baseLabel = t('teammate_team', { team: localPlayer?.teamId || 'A' });
       }
+    } else if (isSoloWinner) {
+      baseCoins = 150;
+      baseLabel = '1º';
+    } else if (sortedPlayers.length > 1 && sortedPlayers[1]?.id === localPlayerId) {
+      baseCoins = 60;
+      baseLabel = '2º';
     } else {
-      if (isSoloWinner) {
-        baseCoins = 150;
-        baseLabel = '1º Lugar (Vitória)';
-      } else if (sortedPlayers.length > 1 && sortedPlayers[1]?.id === localPlayerId) {
-        baseCoins = 60;
-        baseLabel = '2º Lugar';
-      } else {
-        baseCoins = 30;
-        baseLabel = 'Participação';
-      }
+      baseCoins = 30;
+      baseLabel = t('col_pos');
+    }
+    this._baseLabel = baseLabel;
+
+    // Use authoritative server rewards if received, otherwise display matching calculation while syncing
+    const cardBonus = Math.min(25, (localPlayer?.cardsPlayed || 0) * 2);
+    const stackBonus = (localPlayer?.biggestStack || 0) >= 2 ? localPlayer.biggestStack * 5 : 0;
+    const unoBonus = (localPlayer?.unoCalls || 0) > 0 ? 15 : 0;
+    const estimatedBonus = cardBonus + stackBonus + unoBonus;
+
+    const totalCoins = serverRewards ? serverRewards.totalCoins : baseCoins + estimatedBonus;
+    const displayBase = serverRewards ? serverRewards.baseCoins : baseCoins;
+    const displayBonus = serverRewards ? serverRewards.individualBonus : estimatedBonus;
+
+    if (!serverRewards) {
+      coinManager.applyServerRewards(null, totalCoins);
     }
 
-    // Individual performance bonus
-    let individualBonus = 0;
-    const scoreBonus = Math.min(25, Math.floor((localPlayer?.score || 0) / 10));
-    if (scoreBonus > 0) individualBonus += scoreBonus;
-    if (!hasWon && localPlayer && localPlayer.cardCount <= 2) individualBonus += 15;
+    this._rewardTimer = setTimeout(() => soundManager.playCoinSound(), 550);
 
-    const totalCoins = baseCoins + individualBonus;
-    coinManager.addCoins(totalCoins);
-    setTimeout(() => soundManager.playCoinSound(), 600);
-
-    const winnerName = winner ? winner.name : 'Jogador';
-    const winnerAvatar = winner && winner.avatar
-      ? `<img src="${winner.avatar}" class="winner-avatar" alt="${winnerName}">`
-      : `<div class="winner-avatar placeholder">${winnerName.charAt(0)}</div>`;
+    const winnerName = winner ? winner.name : t('player_default');
+    const winnerAvatar =
+      winner && winner.avatar
+        ? `<img src="${escapeHtml(winner.avatar)}" class="winner-avatar" alt="${escapeHtml(winnerName)}">`
+        : `<div class="winner-avatar placeholder">${escapeHtml(winnerName.charAt(0).toUpperCase())}</div>`;
 
     const titleText = isTeamMode
-      ? (isTeamWinner ? '🎉 DUPLA CAMPEÃ! 🎉' : '🏁 FIM DE PARTIDA 🏁')
-      : (isSoloWinner ? '🎉 VOCÊ VENCEU! 🎉' : '🎉 VENCEDOR! 🎉');
+      ? isTeamWinner
+        ? t('team_win_title')
+        : t('match_end_title')
+      : isSoloWinner
+        ? t('you_win_title')
+        : t('winner_title');
 
     const subtitleText = isTeamMode
-      ? (isTeamWinner ? `Parabéns! Sua dupla (Time ${winningTeam}) conquistou a vitória!` : `A Equipe ${winningTeam || ''} levou a vitória desta vez!`)
-      : (isSoloWinner ? 'Parabéns pela sua grande vitória!' : `Parabéns, ${winnerName}!`);
+      ? isTeamWinner
+        ? t('team_win_sub', { team: winningTeam })
+        : t('team_lose_sub', { team: winningTeam || '' })
+      : isSoloWinner
+        ? t('you_win_sub')
+        : t('winner_sub', { name: escapeHtml(winnerName) });
 
     let rankingsHtml = '';
     sortedPlayers.forEach((p, idx) => {
       const isMe = p.id === localPlayerId;
-      const teamBadge = isTeamMode && p.teamId
-        ? `<span style="font-size: 0.65rem; padding: 1px 5px; border-radius: 6px; background: ${p.teamId === 'A' ? '#2563EB' : '#DC2626'}; color: #fff; margin-left: 4px; font-weight: 800;">Time ${p.teamId}</span>`
-        : '';
+      const isRowWinner = isTeamMode ? p.teamId === winningTeam : idx === 0;
+      const medal = idx === 0 ? '🥇' : idx === 1 ? '🥈' : idx === 2 ? '🥉' : `#${idx + 1}`;
+      const teamBadge =
+        isTeamMode && p.teamId
+          ? `<span class="gameover-team-badge team-${p.teamId.toLowerCase()}">${t('teammate_team', { team: p.teamId })}</span>`
+          : '';
       rankingsHtml += `
-        <tr class="${(isTeamMode && p.teamId === winningTeam) || (!isTeamMode && idx === 0) ? 'winner-row' : ''}">
-          <td>${idx === 0 ? '🏆' : '#' + (idx + 1)}</td>
-          <td>${p.name} ${teamBadge} ${isMe ? '(Você)' : ''} ${p.isBot ? '🤖' : ''}</td>
+        <tr class="${isRowWinner ? 'winner-row' : ''} ${isMe ? 'me-row' : ''}">
+          <td>${medal}</td>
+          <td class="rank-player-cell">
+            <span>${escapeHtml(p.name)}</span>
+            ${teamBadge}
+            ${isMe ? `<span class="you-text">(${t('you')})</span>` : ''}
+            ${p.isBot ? '🤖' : ''}
+          </td>
           <td>${p.cardCount}</td>
+          <td>${p.cardsPlayed || 0}</td>
           <td>${p.score || 0}</td>
         </tr>
       `;
     });
 
+    container.className = 'uno-menu-screen';
     container.innerHTML = `
+      <div class="felt-corner-card top-left"></div>
+      <div class="felt-corner-card top-right"></div>
+      <div class="felt-corner-card bottom-left"></div>
+      <div class="felt-corner-card bottom-right"></div>
+
       <div class="game-over-overlay">
         <div class="game-over-panel animate-bounce-in">
-          <h1 class="winner-title">${titleText}</h1>
+          <div class="uno-pill-badge">UNO</div>
+          <h1 class="winner-title ${hasWon ? 'is-victory' : ''}">${titleText}</h1>
           ${winnerAvatar}
           <h2 class="winner-name">${subtitleText}</h2>
 
-          <div class="coins-earned">
-            🪙 +${totalCoins} Moedas Ganhas!
+          <div class="coins-earned" id="gameover-coins-earned">
+            ${t('coins_earned', { coins: totalCoins })}
           </div>
-          <div style="font-size: 0.8rem; color: #8C6839; margin-top: -0.4rem; margin-bottom: 0.8rem; font-weight: 700;">
-            🤝 ${baseLabel}: <strong>+${baseCoins}</strong> ${individualBonus > 0 ? `| ⚡ Bônus Individual: <strong>+${individualBonus}</strong>` : ''}
+          <div class="coins-breakdown" id="gameover-coins-breakdown">
+            ${escapeHtml(baseLabel)}: <strong>+${displayBase}</strong>${
+              displayBonus > 0 ? ` | ${t('individual_bonus')}: <strong>+${displayBonus}</strong>` : ''
+            }
           </div>
 
           <div class="rankings">
-            <h3>Classificação Final</h3>
-            <table class="rank-table">
-              <thead>
-                <tr>
-                  <th>Pos.</th>
-                  <th>Jogador</th>
-                  <th>Cartas</th>
-                  <th>Pontos</th>
-                </tr>
-              </thead>
-              <tbody>
-                ${rankingsHtml}
-              </tbody>
-            </table>
+            <h3>${t('final_ranking')}</h3>
+            <div class="rank-table-wrap">
+              <table class="rank-table">
+                <thead>
+                  <tr>
+                    <th>${t('col_pos')}</th>
+                    <th>${t('col_player')}</th>
+                    <th>${t('col_cards')}</th>
+                    <th>${t('col_played')}</th>
+                    <th>${t('col_score')}</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  ${rankingsHtml}
+                </tbody>
+              </table>
+            </div>
           </div>
 
-          <div class="game-over-controls" style="display: flex; flex-direction: column; align-items: center; gap: 0.75rem;">
-            ${isLocalHost
-              ? '<button id="btn-restart" class="btn-start">Jogar Novamente</button>'
-              : '<p class="waiting-text">Aguardando o host reiniciar...</p>'
+          <div class="game-over-controls">
+            ${
+              isLocalHost
+                ? `
+                  <button id="btn-restart" class="btn-uno-green">${t('play_again')}</button>
+                  <button id="btn-return-lobby" class="btn-uno-blue">${t('back_to_lobby')}</button>
+                `
+                : `<p class="waiting-text">${t('waiting_host_restart')}</p>`
             }
-            <button id="btn-leave-gameover" class="btn-uno-red" style="padding: 0.6rem 1.8rem; font-size: 0.95rem; width: auto; max-width: 220px;">Sair da Sala</button>
+            <button id="btn-leave-gameover" class="btn-uno-red btn-gameover-leave">${t('leave_room')}</button>
           </div>
         </div>
       </div>
     `;
 
-    showConfetti(container);
+    if (!isReducedMotion()) {
+      showConfetti(container);
+    }
 
     const btnLeave = container.querySelector('#btn-leave-gameover');
     if (btnLeave) {
       btnLeave.addEventListener('click', () => {
         soundManager.playTurnSound();
-        room.leave();
+        sessionStorage.removeItem('uno_reconnection_token');
+        room.leave(true);
       });
     }
 
     if (isLocalHost) {
-      const btn = container.querySelector('#btn-restart');
-      if (btn) {
-        btn.addEventListener('click', () => {
+      const btnRestart = container.querySelector('#btn-restart');
+      if (btnRestart) {
+        btnRestart.addEventListener('click', () => {
+          soundManager.playUnoSound();
           room.send('restart_game');
+        });
+      }
+
+      const btnLobby = container.querySelector('#btn-return-lobby');
+      if (btnLobby) {
+        btnLobby.addEventListener('click', () => {
+          soundManager.playTurnSound();
+          room.send('return_to_lobby');
         });
       }
     }

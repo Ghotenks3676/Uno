@@ -12,21 +12,23 @@ export const ONE_PIECE_CHARACTERS = {
   '7': { name: 'Tony Tony Chopper', short: 'Chopper', title: 'Monster Point', img: '/themes/onepiece/chopper.jpg' },
   '8': { name: 'Edward Newgate', short: 'Shirohige', title: 'Gura Gura', img: '/themes/onepiece/whitebeard.jpg' },
   '9': { name: 'Shanks', short: 'Shanks', title: 'Haoshoku', img: '/themes/onepiece/shanks.jpg' },
-  'reverse': { name: 'Trafalgar D. Law', short: 'Law (ROOM)', title: 'ROOM!', img: '/themes/onepiece/law.jpg' },
-  'skip': { name: 'Jinbe', short: 'Jinbe', title: 'Gyojin Karate', img: '/themes/onepiece/jinbe.jpg' },
-  'draw2': { name: 'Monkey D. Garp', short: 'Garp', title: 'Galaxy Impact', img: '/themes/onepiece/garp.jpg' },
-  'wild_draw4': { name: 'God Usopp', short: 'God Usopp', title: 'Firebird Star', img: '/themes/onepiece/usopp.jpg' },
-  'wild': { name: 'Sogeking', short: 'Sogeking', title: 'King of Snipers', img: '/themes/onepiece/sogeking.jpg' }
+  reverse: { name: 'Trafalgar D. Law', short: 'Law (ROOM)', title: 'ROOM!', img: '/themes/onepiece/law.jpg' },
+  skip: { name: 'Jinbe', short: 'Jinbe', title: 'Gyojin Karate', img: '/themes/onepiece/jinbe.jpg' },
+  draw2: { name: 'Monkey D. Garp', short: 'Garp', title: 'Galaxy Impact', img: '/themes/onepiece/garp.jpg' },
+  wild_draw4: { name: 'God Usopp', short: 'God Usopp', title: 'Firebird Star', img: '/themes/onepiece/usopp.jpg' },
+  wild: { name: 'Sogeking', short: 'Sogeking', title: 'King of Snipers', img: '/themes/onepiece/sogeking.jpg' },
 };
 
 export function createCardElement(card, faceUp = true, small = false, overrideThemeId = null) {
   const el = document.createElement('div');
   el.className = `card ${small ? 'small' : ''}`;
 
-  // Prioritize explicit override, then card's own deckTheme, then player's equipped deck
-  const themeId = overrideThemeId !== null
-    ? overrideThemeId
-    : (card?.deckTheme ? card.deckTheme : CoinManager.getInstance().getEquippedDeck());
+  const themeId =
+    overrideThemeId !== null
+      ? overrideThemeId
+      : card?.deckTheme
+        ? card.deckTheme
+        : CoinManager.getInstance().getEquippedDeck();
   const theme = getTheme(themeId);
   if (theme && theme.cardStyle) {
     el.classList.add(theme.cardStyle);
@@ -56,7 +58,6 @@ export function createCardElement(card, faceUp = true, small = false, overrideTh
   el.classList.add(card.color);
   const symbol = getSymbol(card.value);
 
-  // If theme is One Piece, render character art in center
   if (themeId === 'onepiece' && ONE_PIECE_CHARACTERS[card.value]) {
     const char = ONE_PIECE_CHARACTERS[card.value];
     el.innerHTML = `
@@ -75,10 +76,18 @@ export function createCardElement(card, faceUp = true, small = false, overrideTh
     return el;
   }
 
+  const themeEmblem =
+    themeId === 'naruto'
+      ? '<span class="card-theme-emblem" aria-hidden="true">🍥</span>'
+      : themeId === 'rickandmorty'
+        ? '<span class="card-theme-emblem" aria-hidden="true">🛸</span>'
+        : '';
+
   el.innerHTML = `
     <div class="card-corner top-left">${symbol}</div>
     <div class="card-center">
       <div class="card-oval">
+        ${themeEmblem}
         <span class="card-symbol">${symbol}</span>
       </div>
     </div>
@@ -90,11 +99,17 @@ export function createCardElement(card, faceUp = true, small = false, overrideTh
 
 export function getSymbol(value) {
   switch (value) {
-    case 'skip': return '⊘';
-    case 'reverse': return '⟲';
-    case 'draw2': return '+2';
-    case 'wild': return '★';
-    case 'wild_draw4': return '+4';
-    default: return value; // '0'-'9'
+    case 'skip':
+      return '⊘';
+    case 'reverse':
+      return '⟲';
+    case 'draw2':
+      return '+2';
+    case 'wild':
+      return '★';
+    case 'wild_draw4':
+      return '+4';
+    default:
+      return value;
   }
 }

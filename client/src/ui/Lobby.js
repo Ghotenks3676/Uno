@@ -2,12 +2,20 @@ import CoinManager from '../game/CoinManager.js';
 import { getTheme, getAllThemes } from '../game/DeckThemes.js';
 import Shop from './Shop.js';
 import { SoundManager } from '../audio/SoundManager.js';
+import { t, getLanguage, toggleLanguage } from '../i18n/translations.js';
+
+function escapeHtml(str) {
+  const div = document.createElement('div');
+  div.textContent = String(str ?? '');
+  return div.innerHTML;
+}
 
 export class Lobby {
   constructor(container, room, playerInfo, onLeave) {
     this.container = container;
     this.room = room;
-    this.playerInfo = typeof playerInfo === 'object' ? playerInfo : { id: playerInfo, name: 'Jogador', avatar: null };
+    this.playerInfo =
+      typeof playerInfo === 'object' ? playerInfo : { id: playerInfo, name: t('player_default'), avatar: null };
     this.localPlayerId = this.playerInfo.id;
     this.onLeave = onLeave;
     this.coinManager = CoinManager.getInstance(this.localPlayerId);
@@ -17,7 +25,6 @@ export class Lobby {
     this._isCopying = false;
     this._lastActionType = null;
 
-    // Sync local deck theme to server on lobby open
     const equippedDeckId = this.coinManager.getEquippedDeck();
     if (this.room && this.room.send) {
       this.room.send('set_deck_theme', { deckTheme: equippedDeckId });
@@ -28,69 +35,70 @@ export class Lobby {
     this.render();
   }
 
+  destroy() {
+    const existingModal = document.querySelector('.rules-modal-overlay');
+    if (existingModal) existingModal.remove();
+    this.isRulesModalOpen = false;
+  }
+
   ensureDOMShell() {
     if (this.container.querySelector('.lobby-modal')) return;
 
     this.container.className = 'uno-menu-screen';
     this.container.innerHTML = `
-      <!-- Corner Decorative Cards (Matching user screenshot) -->
       <div class="felt-corner-card top-left"></div>
       <div class="felt-corner-card top-right"></div>
       <div class="felt-corner-card bottom-left"></div>
       <div class="felt-corner-card bottom-right"></div>
 
-      <!-- Top Coin & Shop Button -->
       <div class="menu-top-bar">
-        <button id="btn-lobby-shop" class="menu-shop-btn" title="Loja de Baralhos">
+        <button id="btn-lobby-lang" class="menu-utility-btn" title="${t('lang_tooltip')}">
+          🌐 ${getLanguage().toUpperCase()}
+        </button>
+        <button id="btn-lobby-shop" class="menu-shop-btn" title="${t('shop_title')}">
           <span class="coin-icon">🪙</span>
           <span class="coin-count" id="lobby-coin-count">0</span>
-          <span class="shop-tag">Loja</span>
+          <span class="shop-tag">${t('shop_tag')}</span>
         </button>
       </div>
 
-      <!-- Central Modal -->
       <div class="uno-modal-card lobby-modal">
         <div class="uno-pill-badge">UNO</div>
 
         <!-- Game Code Section -->
         <div class="lobby-code-section">
-          <div class="lobby-code-label">GAME CODE</div>
-          <div class="lobby-code-value" id="btn-copy-code" title="Clique para copiar o código">
+          <div class="lobby-code-label">${t('game_code')}</div>
+          <div class="lobby-code-row">
+            <div class="lobby-code-value" id="btn-copy-code" title="${t('copy_code_hint')}"></div>
+            <button id="btn-copy-link" class="lobby-copy-link-btn" title="${t('copy_link_btn')}">
+              ${t('copy_link_btn')}
+            </button>
           </div>
-          <div class="lobby-code-sub">Share it (2–8 players)</div>
+          <div class="lobby-code-sub">${t('share_hint')}</div>
         </div>
 
         <!-- Players List -->
-        <div class="lobby-players-list" id="lobby-players-list">
-        </div>
+        <div class="lobby-players-list" id="lobby-players-list"></div>
 
         <!-- House Rules Bar -->
         <div class="lobby-rules-section" style="display: flex; flex-direction: column; gap: 0.35rem; width: 100%;">
-          <button id="btn-lobby-rules" class="lobby-rules-btn" title="Configurar regras da partida">
-            ⚙️ Regras da Sala
+          <button id="btn-lobby-rules" class="lobby-rules-btn" title="${t('room_rules')}">
+            ${t('room_rules')}
           </button>
-          <div class="lobby-active-rules-tags" id="lobby-active-rules-tags">
-          </div>
+          <div class="lobby-active-rules-tags" id="lobby-active-rules-tags"></div>
         </div>
 
         <!-- Quick Deck Bar -->
         <div class="lobby-deck-bar">
-          <span class="deck-bar-title">Seu Baralho:</span>
-          <div class="deck-bar-pills" id="lobby-deck-pills">
-          </div>
+          <span class="deck-bar-title">${t('your_deck')}</span>
+          <div class="deck-bar-pills" id="lobby-deck-pills"></div>
         </div>
 
-        <!-- Host Bot Addition Controls Container -->
-        <div id="lobby-bot-container">
-        </div>
+        <div id="lobby-bot-container"></div>
+        <div id="lobby-action-container"></div>
 
-        <!-- Primary Action Button Container -->
-        <div id="lobby-action-container">
-        </div>
-
-        <!-- Leave Button -->
         <button id="btn-leave-room" class="btn-uno-red">
-          Leave
+          ${t('leave_room')}
         </button>
       </div>
     `;
@@ -99,26 +107,53 @@ export class Lobby {
   }
 
   attachStaticEvents() {
-    // Copy code on click
     const codeEl = this.container.querySelector('#btn-copy-code');
     if (codeEl) {
       codeEl.addEventListener('click', () => {
         const state = this.room.state || {};
         const roomCode = state.roomCode || this.room.id?.substring(0, 4)?.toUpperCase() || 'UNO1';
-        navigator.clipboard.writeText(roomCode);
+        navigator.clipboard?.writeText(roomCode).catch(() => {});
         this.soundManager.playCoinSound();
         this._isCopying = true;
-        const originalText = codeEl.innerHTML;
-        codeEl.innerHTML = '<span style="font-size: 1.1rem; color: #16A34A; letter-spacing: 2px;">COPIADO! ✓</span>';
+        codeEl.innerHTML = `<span style="font-size: 1.05rem; color: #16A34A; letter-spacing: 2px;">${t('code_copied')}</span>`;
         setTimeout(() => {
           this._isCopying = false;
-          const currentCode = (this.room.state?.roomCode || this.room.id?.substring(0, 4)?.toUpperCase() || 'UNO1').split('').join(' ');
+          const currentCode = (this.room.state?.roomCode || this.room.id?.substring(0, 4)?.toUpperCase() || 'UNO1')
+            .split('')
+            .join(' ');
           codeEl.textContent = currentCode;
         }, 1200);
       });
     }
 
-    // Rules button
+    const linkBtn = this.container.querySelector('#btn-copy-link');
+    if (linkBtn) {
+      linkBtn.addEventListener('click', () => {
+        const state = this.room.state || {};
+        const roomCode = state.roomCode || this.room.id?.substring(0, 4)?.toUpperCase() || 'UNO1';
+        const inviteUrl = `${window.location.origin}${window.location.pathname}?room=${encodeURIComponent(roomCode)}`;
+        navigator.clipboard?.writeText(inviteUrl).catch(() => {});
+        this.soundManager.playCoinSound();
+        linkBtn.textContent = t('link_copied');
+        setTimeout(() => {
+          linkBtn.textContent = t('copy_link_btn');
+        }, 1400);
+      });
+    }
+
+    const langBtn = this.container.querySelector('#btn-lobby-lang');
+    if (langBtn) {
+      langBtn.addEventListener('click', () => {
+        this.soundManager.playCardSound();
+        toggleLanguage();
+        // Rebuild shell cleanly on language change
+        this.container.innerHTML = '';
+        this._lastActionType = null;
+        this.ensureDOMShell();
+        this.render();
+      });
+    }
+
     const btnRules = this.container.querySelector('#btn-lobby-rules');
     if (btnRules) {
       btnRules.addEventListener('click', () => {
@@ -129,7 +164,6 @@ export class Lobby {
       });
     }
 
-    // Leave button
     const btnLeave = this.container.querySelector('#btn-leave-room');
     if (btnLeave) {
       btnLeave.addEventListener('click', () => {
@@ -137,12 +171,11 @@ export class Lobby {
         if (this.onLeave) {
           this.onLeave();
         } else if (this.room) {
-          this.room.leave();
+          this.room.leave(true);
         }
       });
     }
 
-    // Shop button
     const btnShop = this.container.querySelector('#btn-lobby-shop');
     if (btnShop) {
       btnShop.addEventListener('click', () => {
@@ -169,36 +202,34 @@ export class Lobby {
     const coins = this.coinManager.getBalance();
     const ownedDeckIds = this.coinManager.getOwnedDecks();
 
-    // 1. Update Coins
     const coinEl = this.container.querySelector('#lobby-coin-count');
     if (coinEl && coinEl.textContent !== String(coins)) {
       coinEl.textContent = coins;
     }
 
-    // 2. Update Code
     const formattedCode = roomCode.split('').join(' ');
     const codeEl = this.container.querySelector('#btn-copy-code');
     if (codeEl && !this._isCopying && codeEl.textContent.trim() !== formattedCode) {
       codeEl.textContent = formattedCode;
     }
 
-    // 3. Update Rules Button Text
     const btnRules = this.container.querySelector('#btn-lobby-rules');
     if (btnRules) {
-      const expectedText = `⚙️ Regras da Sala ${isHost ? '(Configurar)' : ''}`;
-      if (btnRules.textContent.trim() !== expectedText.trim()) {
+      const expectedText = `${t('room_rules')} ${isHost ? t('configure_tag') : ''}`.trim();
+      if (btnRules.textContent.trim() !== expectedText) {
         btnRules.textContent = expectedText;
       }
     }
 
-    // 4. Update Active Rules Tags
     const activeRulesPills = [];
-    if (houseRules.jumpIn) activeRulesPills.push('<span class="rule-tag">⚡ Corte (Jump-In)</span>');
-    if (houseRules.sevenZero) activeRulesPills.push('<span class="rule-tag">🔄 Regra 7-0</span>');
-    if (houseRules.blitzTimer) activeRulesPills.push('<span class="rule-tag">⏱️ Blitz (15s)</span>');
-    if (houseRules.teamMode) activeRulesPills.push('<span class="rule-tag">👥 Duplas 2v2</span>');
-    if (houseRules.draw4Challenge) activeRulesPills.push('<span class="rule-tag">🛡️ Desafio +4</span>');
-    if (activeRulesPills.length === 0) activeRulesPills.push('<span class="rule-tag" style="opacity: 0.75;">Regras Clássicas</span>');
+    if (houseRules.jumpIn) activeRulesPills.push(`<span class="rule-tag">${t('rule_jumpin_name')}</span>`);
+    if (houseRules.sevenZero) activeRulesPills.push(`<span class="rule-tag">${t('rule_70_name')}</span>`);
+    if (houseRules.blitzTimer) activeRulesPills.push(`<span class="rule-tag">${t('rule_blitz_name')}</span>`);
+    if (houseRules.teamMode) activeRulesPills.push(`<span class="rule-tag">${t('rule_team_name')}</span>`);
+    if (houseRules.draw4Challenge) activeRulesPills.push(`<span class="rule-tag">${t('rule_draw4_name')}</span>`);
+    if (activeRulesPills.length === 0) {
+      activeRulesPills.push(`<span class="rule-tag" style="opacity: 0.75;">${t('rule_classic')}</span>`);
+    }
 
     const rulesTagsEl = this.container.querySelector('#lobby-active-rules-tags');
     const activeRulesHtml = activeRulesPills.join('');
@@ -206,26 +237,26 @@ export class Lobby {
       rulesTagsEl.innerHTML = activeRulesHtml;
     }
 
-    // 5. Update Deck Switcher Pills
     const deckSwitchersHtml = getAllThemes()
-      .filter(t => ownedDeckIds.includes(t.id))
-      .map(theme => {
+      .filter((theme) => ownedDeckIds.includes(theme.id))
+      .map((theme) => {
         const isEquipped = theme.id === equippedDeckId;
         return `
           <button class="deck-toggle-pill ${isEquipped ? 'active' : ''}" data-deck-id="${theme.id}">
-            ${theme.icon} ${theme.name}
+            ${theme.icon} ${escapeHtml(theme.name)}
           </button>
         `;
-      }).join('');
+      })
+      .join('');
 
     const deckPillsEl = this.container.querySelector('#lobby-deck-pills');
     if (deckPillsEl && deckPillsEl.innerHTML.trim() !== deckSwitchersHtml.trim()) {
       deckPillsEl.innerHTML = deckSwitchersHtml;
-      deckPillsEl.querySelectorAll('.deck-toggle-pill').forEach(pill => {
-        pill.addEventListener('click', (e) => {
+      deckPillsEl.querySelectorAll('.deck-toggle-pill').forEach((pill) => {
+        pill.addEventListener('click', async (e) => {
           const deckId = e.currentTarget.getAttribute('data-deck-id');
           if (deckId && deckId !== this.coinManager.getEquippedDeck()) {
-            this.coinManager.equipDeck(deckId);
+            await this.coinManager.equipDeck(deckId);
             this.soundManager.setDeckTheme(deckId);
             this.soundManager.playCardSound();
             this.room.send('set_deck_theme', { deckTheme: deckId });
@@ -235,18 +266,13 @@ export class Lobby {
       });
     }
 
-    // 6. Update Players List in-place
     const { playerCount, readyCount, isLocalReady } = this.updatePlayersList(state, isHost, equippedDeckId);
-
-    // 7. Update Bot Controls
     this.updateBotControls(isHost);
 
-    // 8. Update Primary Action Button
     const allReady = playerCount >= 2 && playerCount === readyCount;
     const canStart = isHost && allReady;
     this.updateActionButton(isHost, canStart, playerCount, isLocalReady);
 
-    // 9. Update Rules Modal (if open)
     if (this.isRulesModalOpen) {
       this.openRulesModal(isHost, true);
     }
@@ -260,7 +286,6 @@ export class Lobby {
     let readyCount = 0;
     let hasLocalPlayer = false;
     let isLocalReady = false;
-
     const currentPlayers = [];
 
     if (state.players) {
@@ -276,14 +301,13 @@ export class Lobby {
       });
     }
 
-    // Local placeholder if not yet synced by server
     if (!hasLocalPlayer) {
       playerCount++;
       readyCount++;
       isLocalReady = true;
       currentPlayers.unshift({
         id: this.localPlayerId,
-        name: this.playerInfo?.name || 'Jogador',
+        name: this.playerInfo?.name || t('player_default'),
         avatar: this.playerInfo?.avatar || null,
         isReady: true,
         isBot: false,
@@ -292,47 +316,53 @@ export class Lobby {
       });
     }
 
-    const activeIds = new Set(currentPlayers.map(p => p.id));
+    const activeIds = new Set(currentPlayers.map((p) => p.id));
 
-    // Remove players who left
-    listEl.querySelectorAll('.lobby-player-card').forEach(card => {
+    listEl.querySelectorAll('.lobby-player-card').forEach((card) => {
       const pid = card.getAttribute('data-player-id');
       if (pid && !activeIds.has(pid)) {
         card.remove();
       }
     });
 
-    // Update or append cards
     currentPlayers.forEach((player) => {
       const isMe = player.id === this.localPlayerId;
       const isPlayerHost = state.hostId === player.id || (player._isPlaceholder && !state.hostId);
-      const initial = player.name ? player.name.charAt(0).toUpperCase() : 'J';
+      const safeName = escapeHtml(player.name || t('player_default'));
+      const initial = escapeHtml((player.name || 'J').charAt(0).toUpperCase());
 
       const avatarHtml = player.avatar
-        ? `<img src="${player.avatar}" alt="${player.name}" class="lobby-player-avatar">`
+        ? `<img src="${escapeHtml(player.avatar)}" alt="${safeName}" class="lobby-player-avatar">`
         : `<div class="lobby-player-avatar placeholder">${initial}</div>`;
 
-      const playerThemeId = isMe ? equippedDeckId : (player.deckTheme || 'default');
-      const themePill = playerThemeId === 'onepiece'
-        ? `<span class="lobby-theme-badge onepiece" title="Baralho One Piece">🏴‍☠️ OP</span>`
-        : '';
+      const playerThemeId = isMe ? equippedDeckId : player.deckTheme || 'default';
+      const themeInfo = getTheme(playerThemeId);
+      const themePill =
+        playerThemeId !== 'default'
+          ? `<span class="lobby-theme-badge ${playerThemeId}" title="${escapeHtml(themeInfo.name)}">${themeInfo.shortBadge}</span>`
+          : '';
 
       let statusBadge = '';
       if (isPlayerHost) {
-        statusBadge = '<span class="lobby-role-badge host">HOST</span>';
+        statusBadge = `<span class="lobby-role-badge host">${t('role_host')}</span>`;
       } else if (player.isReady) {
-        statusBadge = '<span class="lobby-role-badge ready">READY</span>';
+        statusBadge = `<span class="lobby-role-badge ready">${t('role_ready')}</span>`;
       } else {
-        statusBadge = '<span class="lobby-role-badge waiting">WAITING</span>';
+        statusBadge = `<span class="lobby-role-badge waiting">${t('role_waiting')}</span>`;
       }
 
-      const removeBotBtn = isHost && player.isBot
-        ? `<button data-bot-id="${player.id}" class="btn-remove-bot-clean" title="Remover Bot">✕</button>`
-        : '';
+      const removeBotBtn =
+        isHost && player.isBot
+          ? `<button data-bot-id="${escapeHtml(player.id)}" class="btn-remove-bot-clean" title="${t('remove_bot')}">✕</button>`
+          : '';
 
-      const botBadge = player.isBot
-        ? `<span class="bot-badge">🤖 ${player.botDifficulty === 'easy' ? 'Fácil' : (player.botDifficulty === 'hard' ? 'Difícil' : 'Médio')}</span>`
-        : '';
+      const diffLabel =
+        player.botDifficulty === 'easy'
+          ? t('diff_easy')
+          : player.botDifficulty === 'hard'
+            ? t('diff_hard')
+            : t('diff_medium');
+      const botBadge = player.isBot ? `<span class="bot-badge">🤖 ${diffLabel}</span>` : '';
 
       let cardEl = listEl.querySelector(`.lobby-player-card[data-player-id="${player.id}"]`);
 
@@ -343,7 +373,7 @@ export class Lobby {
         cardEl.innerHTML = `
           ${avatarHtml}
           <div class="lobby-player-name-wrap">
-            <span class="lobby-player-name">${player.name} ${isMe ? '<span class="you-text">(Você)</span>' : ''}</span>
+            <span class="lobby-player-name">${safeName} ${isMe ? `<span class="you-text">(${t('you')})</span>` : ''}</span>
             ${themePill}
             ${botBadge}
           </div>
@@ -363,7 +393,6 @@ export class Lobby {
           });
         }
       } else {
-        // Fast in-place update without reloading avatar image
         cardEl.classList.toggle('is-ready', !!player.isReady);
         cardEl.classList.toggle('is-me', isMe);
 
@@ -383,7 +412,7 @@ export class Lobby {
 
         const nameWrap = cardEl.querySelector('.lobby-player-name-wrap');
         const expectedNameWrap = `
-          <span class="lobby-player-name">${player.name} ${isMe ? '<span class="you-text">(Você)</span>' : ''}</span>
+          <span class="lobby-player-name">${safeName} ${isMe ? `<span class="you-text">(${t('you')})</span>` : ''}</span>
           ${themePill}
           ${botBadge}
         `;
@@ -405,11 +434,11 @@ export class Lobby {
         botContainer.innerHTML = `
           <div class="lobby-bot-row">
             <select id="select-bot-diff" class="lobby-bot-select">
-              <option value="easy">Bot: Fácil 🟢</option>
-              <option value="medium" selected>Bot: Médio 🟡</option>
-              <option value="hard">Bot: Difícil 🔴</option>
+              <option value="easy">${t('bot_easy')}</option>
+              <option value="medium" selected>${t('bot_medium')}</option>
+              <option value="hard">${t('bot_hard')}</option>
             </select>
-            <button id="btn-add-bot" class="btn-add-bot-clean">+ Adicionar Bot</button>
+            <button id="btn-add-bot" class="btn-add-bot-clean">${t('add_bot')}</button>
           </div>
         `;
         const btnAddBot = botContainer.querySelector('#btn-add-bot');
@@ -438,21 +467,21 @@ export class Lobby {
         actionType = 'start';
         actionHtml = `
           <button id="btn-start" class="btn-uno-green btn-pulse">
-            Start game! 🚀
+            ${t('start_game')}
           </button>
         `;
       } else if (playerCount === 1) {
         actionType = 'waiting';
         actionHtml = `
           <button id="btn-waiting-host" class="btn-uno-green is-waiting">
-            Waiting for players...
+            ${t('waiting_players')}
           </button>
         `;
       } else {
         actionType = isLocalReady ? 'ready-waiting' : 'not-ready';
         actionHtml = `
           <button id="btn-ready" class="btn-uno-green ${isLocalReady ? 'is-ready-state' : ''}">
-            ${isLocalReady ? 'Pronto ✓ (Aguardando outros)' : 'Ficar Pronto!'}
+            ${isLocalReady ? t('ready_waiting') : t('get_ready')}
           </button>
         `;
       }
@@ -460,7 +489,7 @@ export class Lobby {
       actionType = isLocalReady ? 'ready-guest' : 'not-ready-guest';
       actionHtml = `
         <button id="btn-ready" class="btn-uno-green ${isLocalReady ? 'is-ready-state' : ''}">
-          ${isLocalReady ? '✓ Ready (Waiting host)' : 'Ready!'}
+          ${isLocalReady ? t('ready_guest') : t('ready_btn')}
         </button>
       `;
     }
@@ -502,7 +531,6 @@ export class Lobby {
     const rules = this.room.state?.houseRules || {};
 
     if (existing && isRefresh) {
-      // In-place refresh without destroying modal or animation re-triggering
       const checkAndSet = (id, val) => {
         const input = existing.querySelector(id);
         if (input && input.checked !== !!val) {
@@ -522,61 +550,56 @@ export class Lobby {
     const modal = document.createElement('div');
     modal.className = 'rules-modal-overlay';
     modal.innerHTML = `
-      <div class="rules-modal-card">
-        <div class="rules-modal-title">⚙️ Regras da Sala</div>
+      <div class="rules-modal-card" role="dialog" aria-modal="true">
+        <div class="rules-modal-title">${t('room_rules')}</div>
         <p style="text-align: center; font-size: 0.76rem; color: #8C7760; margin-top: -0.4rem;">
-          ${isHost ? 'Ative ou desative regras especiais para a partida:' : 'Regras configuradas pelo anfitrião:'}
+          ${isHost ? t('rules_host_desc') : t('rules_guest_desc')}
         </p>
 
         <div style="display: flex; flex-direction: column; gap: 0.6rem; max-height: 60vh; overflow-y: auto;">
-          <!-- Jump-In -->
           <label class="rule-toggle-row">
             <div class="rule-toggle-info">
-              <span class="rule-name">⚡ Jump-In (Corte)</span>
-              <span class="rule-desc">Jogue fora da sua vez se tiver carta idêntica (mesma cor e número).</span>
+              <span class="rule-name">${t('rule_jumpin_name')}</span>
+              <span class="rule-desc">${t('rule_jumpin_desc')}</span>
             </div>
             <input type="checkbox" id="rule-jumpIn" class="rule-checkbox" ${rules.jumpIn ? 'checked' : ''} ${!isHost ? 'disabled' : ''}>
           </label>
 
-          <!-- 7-0 Rule -->
           <label class="rule-toggle-row">
             <div class="rule-toggle-info">
-              <span class="rule-name">🔄 Regra 7 e 0</span>
-              <span class="rule-desc">Carta 7 troca de mão com qualquer jogador; 0 roda as mãos de todos.</span>
+              <span class="rule-name">${t('rule_70_name')}</span>
+              <span class="rule-desc">${t('rule_70_desc')}</span>
             </div>
             <input type="checkbox" id="rule-sevenZero" class="rule-checkbox" ${rules.sevenZero ? 'checked' : ''} ${!isHost ? 'disabled' : ''}>
           </label>
 
-          <!-- Blitz Timer -->
           <label class="rule-toggle-row">
             <div class="rule-toggle-info">
-              <span class="rule-name">⏱️ Modo Blitz (15s)</span>
-              <span class="rule-desc">Turnos ultra-rápidos de 15 segundos para partidas frenéticas.</span>
+              <span class="rule-name">${t('rule_blitz_name')}</span>
+              <span class="rule-desc">${t('rule_blitz_desc')}</span>
             </div>
             <input type="checkbox" id="rule-blitzTimer" class="rule-checkbox" ${rules.blitzTimer ? 'checked' : ''} ${!isHost ? 'disabled' : ''}>
           </label>
 
-          <!-- 2v2 Team Mode -->
           <label class="rule-toggle-row">
             <div class="rule-toggle-info">
-              <span class="rule-name">👥 Modo de Duplas (2v2)</span>
-              <span class="rule-desc">Times de 2. Você pode ver as cartas do seu parceiro na mesa!</span>
+              <span class="rule-name">${t('rule_team_name')}</span>
+              <span class="rule-desc">${t('rule_team_desc')}</span>
             </div>
             <input type="checkbox" id="rule-teamMode" class="rule-checkbox" ${rules.teamMode ? 'checked' : ''} ${!isHost ? 'disabled' : ''}>
           </label>
 
-          <!-- Draw 4 Challenge -->
           <label class="rule-toggle-row">
             <div class="rule-toggle-info">
-              <span class="rule-name">🛡️ Desafio do +4</span>
-              <span class="rule-desc">Conteste o +4 caso o jogador tenha cartas da cor anterior.</span>
+              <span class="rule-name">${t('rule_draw4_name')}</span>
+              <span class="rule-desc">${t('rule_draw4_desc')}</span>
             </div>
             <input type="checkbox" id="rule-draw4Challenge" class="rule-checkbox" ${rules.draw4Challenge ? 'checked' : ''} ${!isHost ? 'disabled' : ''}>
           </label>
         </div>
 
         <button id="btn-save-close-rules" class="btn-uno-green" style="margin-top: 0.6rem; padding: 0.75rem;">
-          ${isHost ? 'Salvar Regras ✓' : 'Fechar'}
+          ${isHost ? t('save_rules') : t('close')}
         </button>
       </div>
     `;
@@ -604,7 +627,7 @@ export class Lobby {
           const draw4Challenge = modal.querySelector('#rule-draw4Challenge')?.checked ?? false;
 
           this.room.send('update_house_rules', {
-            rules: { jumpIn, sevenZero, blitzTimer, teamMode, draw4Challenge }
+            rules: { jumpIn, sevenZero, blitzTimer, teamMode, draw4Challenge },
           });
           this.soundManager.playCoinSound();
         }
@@ -612,9 +635,8 @@ export class Lobby {
       });
     }
 
-    // Auto-sync checkboxes on change if isHost
     if (isHost) {
-      modal.querySelectorAll('.rule-checkbox').forEach(input => {
+      modal.querySelectorAll('.rule-checkbox').forEach((input) => {
         input.addEventListener('change', () => {
           this.soundManager.playCardSound();
           const jumpIn = modal.querySelector('#rule-jumpIn')?.checked ?? false;
@@ -624,7 +646,7 @@ export class Lobby {
           const draw4Challenge = modal.querySelector('#rule-draw4Challenge')?.checked ?? false;
 
           this.room.send('update_house_rules', {
-            rules: { jumpIn, sevenZero, blitzTimer, teamMode, draw4Challenge }
+            rules: { jumpIn, sevenZero, blitzTimer, teamMode, draw4Challenge },
           });
         });
       });

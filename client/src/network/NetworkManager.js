@@ -10,14 +10,12 @@ export function createClient() {
     targetPort = '3001';
   }
 
-  // Support explicit override via environment variable
   const serverUrl = import.meta.env.VITE_SERVER_URL;
   if (serverUrl) {
     return new Client(serverUrl);
   }
 
-  // When inside Discord Activity iframe (*.discordsays.com), route through Discord's Activity proxy
-  if (host.includes('discordsays.com')) {
+  if (host.includes('discordsays.com') || host.includes('discordsez.com')) {
     return new Client(`${protocol}//${host}/.proxy`);
   }
 
@@ -25,16 +23,21 @@ export function createClient() {
   return new Client(endpoint);
 }
 
-export async function joinRoom(client, instanceId, playerInfo) {
+export async function joinRoom(client, instanceId, playerInfo, sessionToken) {
   try {
     return await client.joinOrCreate('uno_room', {
       instanceId,
-      userId: playerInfo?.id,
-      id: playerInfo?.id,
-      ...playerInfo
+      sessionToken,
+      name: playerInfo?.name,
+      avatar: playerInfo?.avatar,
+      deckTheme: playerInfo?.deckTheme,
     });
   } catch (error) {
     console.error('Erro de conexão Colyseus:', error);
-    throw new Error('Falha ao conectar ao servidor de jogo.');
+    throw new Error(error?.message || 'Falha ao conectar ao servidor de jogo.');
   }
+}
+
+export async function reconnectRoom(client, reconnectionToken) {
+  return await client.reconnect(reconnectionToken);
 }

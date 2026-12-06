@@ -68,6 +68,39 @@
   top: 15px;
   right: 15px;
   z-index: 20;
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+}
+
+.menu-utility-btn {
+  background: rgba(253, 245, 230, 0.9);
+  border: 2px solid #EBD9BE;
+  border-radius: 16px;
+  padding: 0.4rem 0.75rem;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  cursor: pointer;
+  box-shadow: 0 4px 10px rgba(0, 0, 0, 0.2);
+  transition: transform 0.15s ease, background 0.15s ease;
+  font-family: var(--font-main);
+  font-weight: 800;
+  font-size: 0.8rem;
+  color: #5C4328;
+}
+
+.menu-utility-btn:hover {
+  transform: scale(1.04);
+  background: #FFFFFF;
+}
+
+.menu-utility-btn.active {
+  background: #FEF3C7;
+  border-color: #F59E0B;
+  color: #92400E;
 }
 
 .menu-shop-btn {
@@ -388,6 +421,32 @@
   color: #A89178;
 }
 
+.lobby-code-row {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.75rem;
+  flex-wrap: wrap;
+}
+
+.lobby-copy-link-btn {
+  background: #F3E7CF;
+  border: 1.5px solid #D8C3A0;
+  border-radius: 12px;
+  padding: 0.3rem 0.7rem;
+  font-size: 0.74rem;
+  font-weight: 800;
+  color: #5C4328;
+  cursor: pointer;
+  transition: transform 0.15s, background 0.15s;
+  font-family: var(--font-main);
+}
+
+.lobby-copy-link-btn:hover {
+  background: #EBDCBD;
+  transform: scale(1.04);
+}
+
 .lobby-code-value {
   font-size: 2.2rem;
   font-weight: 900;
@@ -488,6 +547,65 @@
   background: #FDE68A;
   color: #92400E;
   border: 1px solid #F59E0B;
+}
+
+.lobby-theme-badge.naruto {
+  background: #FFEDD5;
+  color: #9A3412;
+  border: 1px solid #FB923C;
+}
+
+.lobby-theme-badge.rickandmorty {
+  background: #D1FAE5;
+  color: #065F46;
+  border: 1px solid #34D399;
+}
+
+.leaderboard-list {
+  width: 100%;
+  max-height: 260px;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 0.45rem;
+}
+
+.leaderboard-row {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  background: #F3E7CF;
+  border: 1.5px solid #E6D5B8;
+  border-radius: 14px;
+  padding: 0.5rem 0.8rem;
+  color: #3D2D1D;
+  font-weight: 700;
+  font-size: 0.88rem;
+}
+
+.leaderboard-row.is-me {
+  border-color: #3B82F6;
+  background: #EFF6FF;
+}
+
+.lb-rank {
+  min-width: 28px;
+  text-align: center;
+  font-weight: 900;
+}
+
+.lb-name {
+  flex: 1;
+  text-align: left;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.lb-wins {
+  font-weight: 900;
+  color: #B47C00;
+  font-size: 0.82rem;
 }
 
 .bot-badge {

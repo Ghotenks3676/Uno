@@ -21,6 +21,13 @@ import {
 import { SoundManager } from '../audio/SoundManager.js';
 import CoinManager from './CoinManager.js';
 import Shop from '../ui/Shop.js';
+import {
+  t,
+  getColorLabel,
+  getCardDisplayName,
+  isReducedMotion,
+  toggleReducedMotion,
+} from '../i18n/translations.js';
 
 export class GameManager {
   constructor(container, room, localPlayerId) {
@@ -73,15 +80,18 @@ export class GameManager {
         <div class="felt-corner-card bottom-left"></div>
         <div class="felt-corner-card bottom-right"></div>
 
-        <!-- Header Actions: BGM Toggle & Shop -->
-        <div class="game-top-actions" style="position: absolute; top: 12px; right: 12px; z-index: 40; display: flex; align-items: center; gap: 8px;">
-          <button id="btn-bgm-toggle" class="bgm-toggle-btn" title="Ligar/Desligar Música Ambiente">
-            🎵 BGM: Desligada
+        <!-- Header Actions: Motion, BGM Toggle & Shop -->
+        <div class="game-top-actions">
+          <button id="btn-game-motion" class="bgm-toggle-btn" title="${t('motion_tooltip')}">
+            ${isReducedMotion() ? '♿' : '✨'}
           </button>
-          <button id="btn-game-shop" class="game-shop-btn" title="Loja de Baralhos" style="position: static;">
+          <button id="btn-bgm-toggle" class="bgm-toggle-btn" title="${t('bgm_off')}">
+            ${this.soundManager.bgmPlaying ? t('bgm_on') : t('bgm_off')}
+          </button>
+          <button id="btn-game-shop" class="game-shop-btn" title="${t('shop_title')}" style="position: static;">
             <span class="coin-icon">🪙</span>
             <span id="game-coin-display">${this.coinManager.getBalance()}</span>
-            <span class="game-shop-tag">Loja</span>
+            <span class="game-shop-tag">${t('shop_tag')}</span>
           </button>
         </div>
 
@@ -95,8 +105,12 @@ export class GameManager {
                 <div class="discard-pile-wrap">
                   <div id="color-ring" class="color-ring"></div>
                   <div id="discard-pile" class="discard-pile"></div>
+                  <div id="active-color-pill" class="active-color-pill" aria-live="polite">
+                    <span class="active-color-dot"></span>
+                    <span class="active-color-text"></span>
+                  </div>
                 </div>
-                <div id="draw-pile" class="draw-pile ${equippedDeck === 'onepiece' ? 'theme-onepiece' : ''}" title="Comprar Carta (Clique para comprar)">
+                <div id="draw-pile" class="draw-pile ${equippedDeck === 'onepiece' ? 'theme-onepiece' : ''}" title="${t('draw_pile_title')}">
                   <div class="draw-pile-label">
                     ${drawLogoHtml}
                     <span id="draw-count" class="draw-count">0</span>
@@ -347,8 +361,18 @@ export class GameManager {
     if (bgmBtn) {
       bgmBtn.addEventListener('click', () => {
         this.bgmPlaying = this.soundManager.toggleBgm();
-        bgmBtn.innerHTML = this.bgmPlaying ? '🎵 BGM: Ligada' : '🔇 BGM: Muda';
+        bgmBtn.innerHTML = this.bgmPlaying ? t('bgm_on') : t('bgm_off');
         bgmBtn.style.color = this.bgmPlaying ? '#16A34A' : '#7A6952';
+      });
+    }
+
+    // Reduced Motion Toggle button
+    const motionBtn = this.container.querySelector('#btn-game-motion');
+    if (motionBtn) {
+      motionBtn.addEventListener('click', () => {
+        const reduced = toggleReducedMotion();
+        motionBtn.textContent = reduced ? '♿' : '✨';
+        this.soundManager.playCardSound();
       });
     }
 
@@ -390,12 +414,13 @@ export class GameManager {
         }
       });
 
-      document.addEventListener('click', (e) => {
+      this._docClickHandler = (e) => {
         if (this.isEmoteDrawerOpen && !emotesDrawer.contains(e.target) && e.target !== emotesBtn) {
           this.isEmoteDrawerOpen = false;
           emotesDrawer.classList.add('hidden');
         }
-      });
+      };
+      document.addEventListener('click', this._docClickHandler);
 
       emotesDrawer.querySelectorAll('.emote-option-btn').forEach(btn => {
         btn.addEventListener('click', () => {
@@ -603,6 +628,14 @@ export class GameManager {
       cancelAnimationFrame(this._rafId);
       this._rafId = null;
     }
+    if (this._draw4AutoTimer) {
+      clearTimeout(this._draw4AutoTimer);
+      this._draw4AutoTimer = null;
+    }
+    if (this._docClickHandler) {
+      document.removeEventListener('click', this._docClickHandler);
+      this._docClickHandler = null;
+    }
     if (this.room && this.room._gameManagerUnsubscribers) {
       this.room._gameManagerUnsubscribers.forEach(unsub => {
         try { if (typeof unsub === 'function') unsub(); } catch (_) {}
@@ -659,7 +692,7 @@ export class GameManager {
 
     // 7-0 Hand Swap Target Selector
     reg('choose_swap_target', (data) => {
-      this.openSevenSwapModal(data.validTargets);
+      this.openSevenSwapModal(data?.validTargets || data?.targets || []);
     });
 
     reg('hand_swapped', (data) => {
@@ -869,6 +902,7 @@ export class GameManager {
   }
 
   triggerScreenShake() {
+    if (isReducedMotion()) return;
     const table = this.container.querySelector('#game-table');
     if (table) {
       table.classList.add('screen-shake');
@@ -923,22 +957,26 @@ export class GameManager {
 
     container.innerHTML = `
       <div class="seven-swap-overlay">
-        <div class="seven-swap-card">
-          <div class="seven-swap-title">🔄 Regra do 7: Trocar de Mão!</div>
-          <div class="seven-swap-desc">Escolha um jogador para trocar de mão imediatamente:</div>
+        <div class="seven-swap-card" role="dialog" aria-modal="true">
+          <div class="seven-swap-title">${t('seven_swap_title')}</div>
+          <div class="seven-swap-desc">${t('seven_swap_desc')}</div>
           <div class="seven-swap-list">
-            ${validTargets.map(t => `
-              <button class="btn-swap-target" data-target-id="${t.id}">
-                <span>${t.name} ${t.isBot ? '🤖' : ''}</span>
-                <span style="font-size: 0.85rem; opacity: 0.85;">${t.cardCount} cartas</span>
+            ${validTargets
+              .map(
+                (target) => `
+              <button class="btn-swap-target" data-target-id="${this.escapeHtml(target.id)}">
+                <span>${this.escapeHtml(target.name)} ${target.isBot ? '🤖' : ''}</span>
+                <span style="font-size: 0.85rem; opacity: 0.85;">${t('cards_count', { count: target.cardCount })}</span>
               </button>
-            `).join('')}
+            `
+              )
+              .join('')}
           </div>
         </div>
       </div>
     `;
 
-    container.querySelectorAll('.btn-swap-target').forEach(btn => {
+    container.querySelectorAll('.btn-swap-target').forEach((btn) => {
       btn.addEventListener('click', () => {
         const targetId = btn.getAttribute('data-target-id');
         if (targetId) {
@@ -954,23 +992,28 @@ export class GameManager {
     const container = this.container.querySelector('#seven-swap-container');
     if (!container) return;
 
+    if (this._draw4AutoTimer) {
+      clearTimeout(this._draw4AutoTimer);
+      this._draw4AutoTimer = null;
+    }
+
+    const stackCount = data.stackCount || 4;
     container.innerHTML = `
       <div class="seven-swap-overlay">
-        <div class="seven-swap-card" style="border-color: #EF4444;">
-          <div class="seven-swap-title" style="color: #EF4444;">🎭 Desafiar o +4?</div>
+        <div class="seven-swap-card" style="border-color: #EF4444;" role="dialog" aria-modal="true">
+          <div class="seven-swap-title" style="color: #EF4444;">${t('draw4_challenge_title')}</div>
           <div class="seven-swap-desc">
-            <strong>${data.targetName}</strong> jogou um <strong>+4</strong> contra você!<br>
-            Se achar que foi blefe (ele tinha cartas da cor anterior), desafie!
+            ${t('draw4_challenge_desc', { name: this.escapeHtml(data.targetName || '') })}
           </div>
-          <div class="seven-swap-desc" style="font-size: 0.75rem; opacity: 0.7; margin-top: 4px;">
-            ⚠️ Se o +4 for legítimo, você compra <strong>6 cartas</strong> em vez de 4.
+          <div class="seven-swap-desc" style="font-size: 0.75rem; opacity: 0.78; margin-top: 4px;">
+            ${t('draw4_challenge_warn', { penalty: stackCount + 2, stack: stackCount })}
           </div>
           <div style="display: flex; gap: 0.6rem; justify-content: center; margin-top: 0.5rem;">
             <button class="btn-swap-target" id="btn-challenge-draw4" style="background: #EF4444; flex: 1;">
-              🎭 Desafiar!
+              ${t('draw4_challenge_btn')}
             </button>
             <button class="btn-swap-target" id="btn-accept-draw4" style="background: #6B7280; flex: 1;">
-              😔 Aceitar +${data.stackCount || 4}
+              ${t('draw4_accept_btn', { stack: stackCount })}
             </button>
           </div>
         </div>
@@ -980,28 +1023,34 @@ export class GameManager {
     const btnChallenge = container.querySelector('#btn-challenge-draw4');
     const btnAccept = container.querySelector('#btn-accept-draw4');
 
+    const clearModal = () => {
+      if (this._draw4AutoTimer) {
+        clearTimeout(this._draw4AutoTimer);
+        this._draw4AutoTimer = null;
+      }
+      container.innerHTML = '';
+    };
+
     if (btnChallenge) {
       btnChallenge.addEventListener('click', () => {
-        this.room.send('challenge_draw4', { targetId: data.targetId });
+        this.room.send('challenge_draw4', { challenge: true, targetId: data.targetId });
         this.soundManager.playTurnSound();
-        container.innerHTML = '';
+        clearModal();
       });
     }
 
     if (btnAccept) {
       btnAccept.addEventListener('click', () => {
-        // Just draw the cards normally (pass turn / draw)
-        this.room.send('draw_card');
+        this.room.send('challenge_draw4', { challenge: false });
         this.soundManager.playDrawSound();
-        container.innerHTML = '';
+        clearModal();
       });
     }
 
-    // Auto-dismiss after 10 seconds
-    setTimeout(() => {
+    this._draw4AutoTimer = setTimeout(() => {
       if (container.querySelector('#btn-accept-draw4')) {
-        this.room.send('draw_card');
-        container.innerHTML = '';
+        this.room.send('challenge_draw4', { challenge: false });
+        clearModal();
       }
     }, 10000);
   }
@@ -1133,11 +1182,22 @@ export class GameManager {
       if (dirEl.textContent !== dirText) dirEl.textContent = dirText;
     }
 
-    // Update color ring
+    // Update color ring & active color pill
     const ring = this.container.querySelector('#color-ring');
     if (ring) {
       const ringClass = 'color-ring ' + (state.currentColor || '');
       if (ring.className !== ringClass) ring.className = ringClass;
+    }
+
+    const colorPill = this.container.querySelector('#active-color-pill');
+    if (colorPill) {
+      const c = state.currentColor || '';
+      colorPill.className = `active-color-pill ${c}`;
+      const textEl = colorPill.querySelector('.active-color-text');
+      const label = c ? getColorLabel(c) : '';
+      if (textEl && textEl.textContent !== label) {
+        textEl.textContent = label;
+      }
     }
 
     // Update stack count
@@ -1568,7 +1628,7 @@ export class GameManager {
       case 4: return ['left', 'top-left', 'top-right', 'right'];
       case 5: return ['left', 'top-left', 'top', 'top-right', 'right'];
       case 6: return ['bottom-left', 'left', 'top-left', 'top-right', 'right', 'bottom-right'];
-      case 7: return ['bottom-left', 'left', 'top-left', 'top-right', 'right', 'bottom-right'];
+      case 7: return ['bottom-left', 'left', 'top-left', 'top', 'top-right', 'right', 'bottom-right'];
       default: return Array(count).fill('top');
     }
   }
@@ -1669,22 +1729,23 @@ export class GameManager {
     const currentStackValue = selectedCards.length > 0 ? selectedCards[0].value : null;
 
     const isMobile = window.innerWidth <= 650;
-    const maxFanSpread = isMobile ? 16 : 38;
-    const angleStep = count > 1 ? Math.min(isMobile ? 2.5 : 5, maxFanSpread / (count - 1)) : 0;
+    const isLandscapeMobile = window.innerHeight <= 500 && window.innerWidth > window.innerHeight;
+    const maxFanSpread = isMobile || isLandscapeMobile ? 14 : (count > 12 ? 26 : 36);
+    const angleStep = count > 1 ? Math.min(isMobile ? 2.2 : 4.5, maxFanSpread / (count - 1)) : 0;
     const startAngle = -(angleStep * (count - 1)) / 2;
     const myTheme = localPlayer.deckTheme || this.coinManager.getEquippedDeck();
 
-    // Dynamically calculate negative margin so all cards fit without clipping or overflow
-    const cardWidth = isMobile ? (window.innerWidth <= 420 ? 68 : 72) : 85;
-    const maxHandWidth = Math.min(window.innerWidth - (isMobile ? 16 : 80), isMobile ? 540 : 1240);
-    let cardMargin = isMobile ? -30 : -22;
+    // Dynamically calculate negative margin so even 15-24 cards fit cleanly without clipping
+    const cardWidth = isMobile ? (window.innerWidth <= 420 ? 64 : 70) : 85;
+    const maxHandWidth = Math.min(window.innerWidth - (isMobile ? 20 : 96), isMobile ? 540 : 1240);
+    let cardMargin = isMobile ? -26 : (count > 10 ? -28 : -18);
     if (count > 1) {
       const naturalWidth = cardWidth + (count - 1) * (cardWidth + cardMargin);
       if (naturalWidth > maxHandWidth) {
         const step = (maxHandWidth - cardWidth) / (count - 1);
-        const minStep = isMobile ? 20 : 28;
+        const minStep = isMobile ? 24 : 30;
         const actualStep = Math.max(minStep, step);
-        cardMargin = Math.min(-14, Math.floor(actualStep - cardWidth));
+        cardMargin = Math.min(-10, Math.floor(actualStep - cardWidth));
       }
     }
 
